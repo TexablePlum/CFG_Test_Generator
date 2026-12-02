@@ -13,12 +13,13 @@ internal sealed record NoMethodDeclarationsError() : Error("The source file cont
 
 internal sealed record InvalidSelectionError() : Error("Select a number from the list.");
 
-internal sealed record AnalysisError(string Message) : Error(Message)
+internal sealed record AnalysisError(string Message, Location Location) : Error(Message)
 {
     public static AnalysisError At(SyntaxNode node, string message)
     {
-        var location = node.GetLocation().GetLineSpan();
-        var start = location.StartLinePosition;
-        return new AnalysisError($"{location.Path}({start.Line + 1},{start.Character + 1}): {message}");
+        var location = node.GetLocation();
+        var span = location.GetLineSpan();
+        var start = span.StartLinePosition;
+        return new AnalysisError($"{span.Path}({start.Line + 1},{start.Character + 1}): {message}", location);
     }
 }

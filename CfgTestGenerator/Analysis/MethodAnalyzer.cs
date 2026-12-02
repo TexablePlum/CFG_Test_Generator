@@ -13,7 +13,7 @@ internal static class MethodAnalyzer
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string platformAssemblies ||
             string.IsNullOrEmpty(runtimeDirectory))
         {
-            return new AnalysisError("Cannot locate the .NET runtime assemblies for source analysis.");
+            return new AnalysisError("Cannot locate the .NET runtime assemblies for source analysis.", Location.None);
         }
 
         var references = new List<MetadataReference>();
@@ -37,7 +37,7 @@ internal static class MethodAnalyzer
         {
             if (diagnostic.Severity == DiagnosticSeverity.Error)
             {
-                return new AnalysisError(diagnostic.ToString());
+                return new AnalysisError(diagnostic.ToString(), diagnostic.Location);
             }
         }
 
