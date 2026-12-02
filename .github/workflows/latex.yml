@@ -1,0 +1,59 @@
+name: LaTeX Documentation Build
+
+on:
+  push:
+    paths:
+      - 'docs/**'
+      - '.github/workflows/latex.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - '.github/workflows/latex.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latex-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build LaTeX
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: docs
+          root_file: main.tex
+      - name: Upload PDF
+        uses: actions/upload-artifact@v6
+        with:
+          name: documentation
+          path: docs/main.pdf
+          if-no-files-found: error
+      - name: Prepare PDF for GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        run: install -D docs/main.pdf site/documentation.pdf
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}documentation.pdf
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

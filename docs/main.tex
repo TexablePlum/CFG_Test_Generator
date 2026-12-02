@@ -1,0 +1,422 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[polish]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage[]{algorithm2e}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{float}
+\usepackage{enumitem}
+
+\usepackage{color}
+
+\lstloadlanguages{% Check Dokumentation for further languages ...
+	C,
+	C++,
+	csh,
+	Java,
+	Python
+}
+
+\definecolor{red}{rgb}{0.6,0,0} % for strings
+\definecolor{blue}{rgb}{0,0,0.6}
+\definecolor{green}{rgb}{0,0.8,0}
+\definecolor{cyan}{rgb}{0.0,0.6,0.6}
+
+\lstset{
+	language=csh,
+	basicstyle=\footnotesize\ttfamily,
+	numbers=left,
+	numberstyle=\tiny,
+	numbersep=5pt,
+	tabsize=2,
+	extendedchars=true,
+	breaklines=true,
+	frame=b,
+	stringstyle=\color{blue}\ttfamily,
+	showspaces=false,
+	showtabs=false,
+	xleftmargin=17pt,
+	framexleftmargin=17pt,
+	framexrightmargin=5pt,
+	framexbottommargin=4pt,
+	commentstyle=\color{green},
+	morecomment=[l]{//}, %use comment-line-style!
+	morecomment=[s]{/*}{*/}, %for multiline comments
+	showstringspaces=false,
+	morekeywords={ abstract, event, new, struct,
+		as, explicit, null, switch,
+		base, extern, object, this,
+		bool, false, operator, throw,
+		break, finally, out, true,
+		byte, fixed, override, try,
+		case, float, params, typeof,
+		catch, for, private, uint,
+		char, foreach, protected, ulong,
+		checked, goto, public, unchecked,
+		class, if, readonly, unsafe,
+		const, implicit, ref, ushort,
+		continue, in, return, using,
+		decimal, int, sbyte, virtual,
+		default, interface, sealed, volatile,
+		delegate, internal, short, void,
+		do, is, sizeof, while,
+		double, lock, stackalloc,
+		else, long, static,
+		enum, namespace, string},
+	keywordstyle=\color{cyan},
+	identifierstyle=\color{red},
+}
+\usepackage{caption}
+\DeclareCaptionFont{white}{\color{white}}
+\DeclareCaptionFormat{listing}{\colorbox{blue}{\parbox{\textwidth}{\hspace{15pt}#1#2#3}}}
+\captionsetup[lstlisting]{format=listing,labelfont=white,textfont=white, singlelinecheck=false, margin=0pt, font={bf,footnotesize}}
+
+
+\addtolength{\hoffset}{-1.5cm}
+\addtolength{\marginparwidth}{-1.5cm}
+\addtolength{\textwidth}{3cm}
+\addtolength{\voffset}{-1cm}
+\addtolength{\textheight}{2.5cm}
+\setlength{\topmargin}{0cm}
+\setlength{\headheight}{0cm}
+
+\begin{document}
+
+	\title{Modelowanie i analiza systemów informatycznych\\\small{dokumentacja projektu: NAZWA PROJEKTU}}
+	\author{Imię Nazwisko 1, Imię Nazwisko 2, Imię Nazwisko 3 \\ grupa XYZ}
+	\date{\today}
+
+	\maketitle
+
+	\begin{abstract}
+	\noindent Krótkie (5--8 zdań) streszczenie projektu: jaki problem rozwiązuje system, jaka jest jego architektura w skrócie, jaki model matematyczny/analityczny zastosowano oraz jaki jest najważniejszy wniosek z przeprowadzonych eksperymentów.
+	\end{abstract}
+
+	\tableofcontents
+	\newpage
+
+	%================================================================
+	\section{Część I --- Dokumentacja użytkowa}
+	%================================================================
+
+	\subsection{Opis programu}
+	Treść zadania -- czego dotyczy projekt, jaki proces biznesowy/operacyjny obsługuje system, kto jest jego użytkownikiem. Warto krótko przypomnieć temat projektu z listy tematów oraz uzasadnić jego związek z tematyką przedmiotu.
+
+	\subsubsection{Zakres projektu (MVP)}
+	Zgodnie z założeniami projektu należy jawnie zadeklarować granice implementacji:
+	\begin{itemize}
+		\item \textbf{Co robimy} -- wypunktowana lista modułów/funkcjonalności faktycznie zaimplementowanych.
+		\item \textbf{Czego świadomie nie robimy} -- wypunktowana lista uproszczeń (np. mock płatności, brak pełnego UI webowego, symulacja rozproszenia lokalnie zamiast prawdziwego klastra) wraz z krótkim uzasadnieniem, dlaczego dane uproszczenie nie wpływa na wartość merytoryczną projektu.
+	\end{itemize}
+
+	\subsection{Wymagania funkcjonalne i niefunkcjonalne}
+	\begin{itemize}
+		\item \textbf{Wymagania funkcjonalne} -- co system musi robić (lista ponumerowana, np. WF1, WF2, ...).
+		\item \textbf{Wymagania niefunkcjonalne} -- jakość, wydajność, bezpieczeństwo, skalowalność itd. (np. WN1, WN2, ...).
+	\end{itemize}
+
+	\subsection{Instrukcja obsługi}
+	Jak uruchomić program, jak wyglądają dane wejściowe/wyjściowe. Mile widziana wizualizacja działania aplikacji / zrzuty ekranu / przykładowe wywołanie z linii poleceń.
+
+	\subsection{Instrukcja wdrożenia}
+	Wymagane środowisko (wersja języka, biblioteki -- najlepiej w formie \texttt{requirements.txt}), sposób instalacji zależności oraz uruchomienia projektu krok po kroku.
+
+	\subsection{Dodatkowe informacje}
+	Wymagania sprzętowe/programowe, podział pracy w zespole (tabela: osoba -- zakres odpowiedzialności), harmonogram realizacji.
+
+	\newpage
+	%================================================================
+	\section{Część II --- Wstęp teoretyczny}
+	%================================================================
+
+	\subsection{Kontekst i motywacja}
+	W tej sekcji należy osadzić projekt w szerszym kontekście teoretycznym poruszanym na wykładzie (np. systemy rozproszone, systemy ekspertowe, systemy agentowe, hurtownie danych, bezpieczeństwo, blockchain -- w zależności od tematu). Należy opisać, jaki problem klasy systemów informatycznych rozwiązuje projekt oraz dlaczego wybrane podejście jest właściwe.
+
+	\subsection{Opis modelu teoretycznego}
+	Tu opisujemy \emph{całą} teorię niezbędną do zrozumienia rozwiązania, np.:
+	\begin{itemize}
+		\item dla zadań z zakresu systemów rozproszonych/współbieżnych -- model współbieżności, definicje sekcji krytycznej, własności \emph{safety}/\emph{liveness}, ewentualnie twierdzenie CAP/PACELC;
+		\item dla systemów ekspertowych -- reprezentacja wiedzy, mechanizmy wnioskowania (w przód/wstecz), współczynniki pewności lub sieci bayesowskie;
+		\item dla systemów agentowych -- definicja agenta, architektura wieloagentowa, protokoły komunikacji (np. Contract Net), elementy teorii gier;
+		\item dla hurtowni danych -- model wielowymiarowy (gwiazda/płatek śniegu), operacje OLAP;
+		\item dla bezpieczeństwa -- model zagrożeń, drzewo ataku, elementy kryptografii;
+		\item dla blockchain -- struktura łańcucha bloków, mechanizmy konsensusu, funkcje skrótu.
+	\end{itemize}
+	Każde twierdzenie/wzór powinno być opatrzone komentarzem, dlaczego jest istotne dla analizowanego systemu.
+
+	\subsection{Cechy i właściwości systemu}
+	Krótka, ustrukturyzowana lista cech modelowanego systemu, np.:
+	\begin{itemize}
+		\item \textbf{Poprawność} -- jakie własności formalne system powinien spełniać (np. brak zakleszczeń, spójność danych).
+		\item \textbf{Złożoność} -- oczekiwana złożoność obliczeniowa/komunikacyjna kluczowego algorytmu.
+		\item \textbf{Skalowalność} -- jak zachowanie systemu zmienia się wraz ze wzrostem liczby elementów (użytkowników, węzłów, agentów, rekordów).
+		\item \textbf{Niezawodność / odporność na błędy} -- zachowanie w przypadku awarii komponentu.
+	\end{itemize}
+
+	\subsection{Przykład obliczeniowy}
+	Mile widziany prosty, ręcznie policzony przykład ilustrujący zastosowanie modelu teoretycznego (np. jedna iteracja algorytmu, jedno obliczenie punktów funkcyjnych, jeden przebieg wnioskowania) -- ułatwia to czytelnikowi zrozumienie modelu przed przejściem do jego implementacji.
+
+	\newpage
+	%================================================================
+	\section{Model matematyczny / analityczny}
+	%================================================================
+	W tej sekcji przedstawiamy formalny model matematyczny/analityczny \textbf{jednego, wąskiego aspektu} systemu (zgodnie z zasadami zakresu projektu). Model powinien prowadzić do konkretnego, policzalnego wyniku wykorzystanego później w sekcji eksperymentów.
+
+	Przykładowa definicja formalna:
+	\[
+		G = (V, E), \qquad V = \{v_1, v_2, \dots, v_n\}
+	\]
+	gdzie $V$ oznacza zbiór węzłów/agentów/procesów, a $E$ -- relacje między nimi (komunikacja, zależność, konflikt zasobów).
+
+	Przykład sformułowania własności do udowodnienia/zbadania:
+	\begin{itemize}
+		\item złożoność czasowa/komunikacyjna algorytmu: $O(f(n))$ wraz z wyprowadzeniem,
+		\item prawdopodobieństwo zdarzenia (np. sukcesu ataku, utraty wiadomości, kolizji) w funkcji parametru systemu,
+		\item metryka jakości rozwiązania (np. mutation score, precision/recall, błąd predykcji).
+	\end{itemize}
+
+	\subsection{Założenia modelu}
+	Jawnie wypisane założenia upraszczające (np. brak opóźnień sieciowych, stałe prawdopodobieństwo awarii, deterministyczne dane wejściowe).
+
+	\subsection{Wyprowadzenie / uzasadnienie}
+	Pełne wyprowadzenie wzoru lub dowód własności (np. indukcyjny, przez analizę przypadków) -- to jest sekcja najbardziej punktowana, więc powinna być possibly najbardziej rozbudowana merytorycznie.
+
+	\newpage
+	%================================================================
+	\section{Architektura systemu}
+	%================================================================
+	Diagram komponentów (rysunek/schemat blokowy) oraz opis modułów systemu zgodny z zadeklarowanym zakresem MVP.
+
+	\begin{figure}[H]
+		\centering
+		% \includegraphics[width=0.8\textwidth]{architektura.png}
+		\caption{Architektura systemu -- diagram komponentów (wstawić właściwy rysunek).}
+		\label{fig:architektura}
+	\end{figure}
+
+	\subsection{Zastosowane wzorce projektowe/architektoniczne}
+	Opis wzorców projektowych (np. Strategy, Observer, Factory) lub architektonicznych (np. warstwowa, mikroserwisowa -- w wersji uproszczonej) zastosowanych w implementacji, wraz z uzasadnieniem wyboru.
+
+	\subsection{Algorytmy}
+	Tutaj opisujemy rozwiązanie zadania -- ogólne działanie przetwarzania danych w oparciu o model matematyczny z poprzedniej sekcji.
+
+	Pseudokod tworzymy w \LaTeX{} przy użyciu pakietu \texttt{algorithm2e}. Przykład:
+
+	\begin{algorithm}[H]
+		\KwData{Dane wejściowe: parametr $k$, zbiór danych $D$}
+		\KwResult{Wynik działania algorytmu}
+		$i \gets 0$\;
+		\While{$i < k$}{
+			Przetwórz element $D[i]$\;
+			\eIf{warunek spełniony}{
+				wykonaj akcję A\;
+			}{
+				wykonaj akcję B\;
+			}
+			$i \gets i + 1$\;
+		}
+		\Return{wynik}\;
+		\caption{Nazwa algorytmu -- krótki opis działania.}
+		\label{alg:przyklad}
+	\end{algorithm}
+
+	Każdy istotny algorytm użyty w projekcie (np. silnik wnioskowania, algorytm konsensusu, algorytm optymalizacji trasy) powinien mieć osobny pseudokod wraz z komentarzem odnoszącym się do modelu matematycznego z poprzedniej sekcji.
+
+	\subsection{Złożoność obliczeniowa algorytmów}
+	Dla każdego kluczowego algorytmu należy podać jego złożoność czasową i pamięciową (notacja $O$), wraz z krótkim uzasadnieniem (np. liczba iteracji pętli, koszt operacji na strukturze danych).
+
+	\begin{table}[H]
+		\centering
+		\begin{tabular}{lll}
+			\toprule
+			Algorytm & Złożoność czasowa & Złożoność pamięciowa \\
+			\midrule
+			Nazwa algorytmu 1 & $O(\cdot)$ & $O(\cdot)$ \\
+			Nazwa algorytmu 2 & $O(\cdot)$ & $O(\cdot)$ \\
+			\bottomrule
+		\end{tabular}
+		\caption{Podsumowanie złożoności obliczeniowej kluczowych algorytmów.}
+		\label{tab:zlozonosc}
+	\end{table}
+
+	\subsection{Bazy danych}
+	\emph{Sekcja występuje tylko w przypadku projektów bazodanowych/wykorzystujących trwałe przechowywanie danych.}
+
+	Należy pokazać: strukturę bazy danych (diagram ERD lub opis tabel), relacje między tabelami oraz przykładowe dane wykorzystywane w projekcie (np. do uczenia klasyfikatorów, testów wydajnościowych, symulacji).
+
+	\newpage
+	%================================================================
+	\section{Implementacja systemu}
+	%================================================================
+	Opis zasady i sposobu działania programu z podziałem na pliki/moduły, a następnie opis kluczowych funkcji programu wraz ze szczegółowym opisem działania (np. w formie pseudokodu lub odniesienia do równania z sekcji modelu matematycznego).
+
+	\begin{lstlisting}[language=Python, caption={Fragment kodu realizującego kluczową logikę systemu.}]
+	# Tutaj wklejamy fragment kodu, ktory chcemy opisac
+	# (bez polskich znakow w komentarzach, jesli to mozliwe).
+	\end{lstlisting}
+
+	\newpage
+	%================================================================
+	\section{Testy jednostkowe i mutacyjne}
+	%================================================================
+	Sekcja obowiązkowa dla każdego projektu.
+
+	\subsection{Testy jednostkowe}
+	Opis strategii testowania kluczowego modułu (np. silnika/algorytmu) -- jakie przypadki testowe zostały przygotowane (w tym przypadki brzegowe), jakie narzędzie wykorzystano (np. \texttt{pytest}).
+
+	\begin{lstlisting}[language=Python, caption={Przykładowy test jednostkowy.}]
+	def test_przyklad():
+	    wynik = funkcja_testowana(dane_wejsciowe)
+	    assert wynik == oczekiwany_wynik
+	\end{lstlisting}
+
+	\begin{table}[H]
+		\centering
+		\begin{tabular}{lcc}
+			\toprule
+			Moduł & Liczba testów & Pokrycie linii (\%) \\
+			\midrule
+			Moduł 1 & & \\
+			Moduł 2 & & \\
+			\bottomrule
+		\end{tabular}
+		\caption{Podsumowanie pokrycia testami jednostkowymi.}
+		\label{tab:testy}
+	\end{table}
+
+	\subsection{Testowanie mutacyjne}
+	Opis wykorzystanego narzędzia (np. \texttt{mutmut}), liczby wygenerowanych mutantów, liczby mutantów zabitych/przeżywających oraz obliczonego \emph{mutation score}:
+	\[
+		\text{mutation score} = \frac{\text{liczba zabitych mutantów}}{\text{liczba wszystkich mutantów}} \times 100\%
+	\]
+
+	\begin{table}[H]
+		\centering
+		\begin{tabular}{lccc}
+			\toprule
+			Moduł & Liczba mutantów & Zabite & Mutation score \\
+			\midrule
+			Moduł 1 & & & \\
+			\bottomrule
+		\end{tabular}
+		\caption{Wyniki testowania mutacyjnego.}
+		\label{tab:mutacje}
+	\end{table}
+
+	\textbf{Interpretacja wyniku:} krótki komentarz -- czy wysokie pokrycie linii przekłada się na wysoki mutation score, czy testy rzeczywiście wykrywają wprowadzone błędy, jakie mutanty przetrwały i dlaczego (tzw. equivalent mutants lub luki w testach).
+
+	\newpage
+	%================================================================
+	\section{Analiza działania -- eksperymenty i wydajność}
+	%================================================================
+
+	\subsection{Metodyka eksperymentu}
+	Opis sposobu przeprowadzenia eksperymentów: jakie parametry były zmieniane, jakie metryki mierzone, ile powtórzeń wykonano, na jakim sprzęcie/środowisku.
+
+	\subsection{Analiza czasowa / wydajnościowa}
+	Pomiar czasu działania algorytmu/systemu w funkcji rozmiaru danych wejściowych (np. liczby węzłów, agentów, rekordów) -- konfrontacja z teoretyczną złożonością z sekcji~\ref{tab:zlozonosc}.
+
+	\begin{figure}[H]
+		\centering
+		\begin{tikzpicture}
+			\begin{axis}[
+				width=0.75\textwidth,
+				height=6cm,
+				xlabel={Rozmiar danych wejściowych $n$},
+				ylabel={Czas wykonania [ms]},
+				legend pos=north west,
+				grid=major,
+			]
+			\addplot coordinates {(10,5) (50,22) (100,48) (200,101) (400,205)};
+			\addlegendentry{Zmierzony czas}
+			\end{axis}
+		\end{tikzpicture}
+		\caption{Przykładowy wykres czasu działania w funkcji rozmiaru danych wejściowych (dane do zastąpienia rzeczywistymi pomiarami).}
+		\label{fig:czas}
+	\end{figure}
+
+	\subsection{Eksperymenty porównawcze}
+	Sekcję stosujemy, gdy porównywano dwa lub więcej algorytmów/strategii/konfiguracji, albo wykonywano inne pomiary jakościowe (np. dokładność klasyfikatora, mutation score dla różnych zestawów testów).
+
+	\begin{table}[H]
+		\centering
+		\begin{tabular}{lccc}
+			\toprule
+			Wariant & Metryka 1 & Metryka 2 & Metryka 3 \\
+			\midrule
+			Wariant A & & & \\
+			Wariant B & & & \\
+			\bottomrule
+		\end{tabular}
+		\caption{Porównanie wariantów rozwiązania.}
+		\label{tab:eksperymenty}
+	\end{table}
+
+	Wszystkie wyniki powinny być opisane, poddane komentarzowi oraz -- tam gdzie to zasadne -- prostej analizie statystycznej (np. średnia, odchylenie standardowe, przedział ufności z kilku powtórzeń pomiaru).
+
+	\newpage
+	%================================================================
+	\section{Analiza pracochłonności projektu}
+	%================================================================
+	Należy wybrać \textbf{jedną} z metod estymacji pracochłonności i zastosować ją do własnego projektu.
+
+	\subsection{Wybrana metoda}
+	Do wyboru:
+	\begin{itemize}
+		\item \textbf{Metoda Punktów Funkcyjnych (FPA)} -- na podstawie zidentyfikowanych funkcji systemu (wejścia, wyjścia, zapytania, pliki logiczne wewnętrzne/zewnętrzne).
+		\item \textbf{Use Case Points (metoda Jacobsona)} -- na podstawie zidentyfikowanych aktorów i przypadków użycia z uwzględnieniem współczynników technicznych i środowiskowych.
+		\item \textbf{COCOMO} -- na podstawie szacowanej liczby linii kodu (LOC) i typu projektu.
+	\end{itemize}
+
+	\subsection{Obliczenia}
+	Pełne obliczenia dla własnego projektu: zidentyfikowane elementy (funkcje/przypadki użycia/LOC), zastosowane wagi/współczynniki, wynik końcowy (liczba punktów funkcyjnych / punktów UCP / osobo-miesięcy).
+
+	\subsection{Porównanie z rzeczywistością}
+	Zestawienie oszacowanej pracochłonności z rzeczywistym czasem, jaki zespół poświęcił na realizację projektu (np. na podstawie logu godzin pracy). Krótka dyskusja rozbieżności -- co mogło wpłynąć na niedoszacowanie/przeszacowanie.
+
+	\newpage
+	%================================================================
+	\section{Dyskusja i wnioski}
+	%================================================================
+
+	\subsection{Podsumowanie wyników}
+	Zwięzłe zestawienie najważniejszych wyników z sekcji modelu matematycznego, testów oraz eksperymentów -- czy postawione na początku założenia/hipotezy się potwierdziły.
+
+	\subsection{Napotkane trudności}
+	Problemy implementacyjne/teoretyczne napotkane w trakcie realizacji projektu oraz sposób ich rozwiązania.
+
+	\subsection{Ograniczenia rozwiązania}
+	Świadome uproszczenia (nawiązanie do zakresu MVP z sekcji~1.1.1) oraz ich wpływ na wiarygodność wyników.
+
+	\subsection{Możliwe rozszerzenia}
+	Jak projekt mógłby zostać rozbudowany przy większym budżecie czasowym (np. prawdziwa komunikacja sieciowa zamiast symulacji lokalnej, pełny interfejs webowy, większy zbiór danych).
+
+	\newpage
+	%================================================================
+	\section*{Literatura}
+	\addcontentsline{toc}{section}{Literatura}
+	%================================================================
+	\begin{thebibliography}{99}
+		\bibitem{lit1} Autor, A. (Rok). \textit{Tytuł publikacji}. Wydawnictwo.
+		\bibitem{lit2} Autor, B., Autor, C. (Rok). \textit{Tytuł artykułu}. Nazwa czasopisma/konferencji, tom(numer), strony.
+		\bibitem{lit3} Nazwa dokumentacji technicznej/biblioteki, dostęp online: \url{https://przyklad.pl} (data dostępu: DD.MM.RRRR).
+	\end{thebibliography}
+
+	\newpage
+	%================================================================
+	\section*{Załącznik -- pełny kod aplikacji}
+	\addcontentsline{toc}{section}{Załącznik -- pełny kod aplikacji}
+	%================================================================
+	\begin{lstlisting}[language=Python]
+	# Tutaj wklejamy pelen kod aplikacji.
+	\end{lstlisting}
+
+\end{document}
