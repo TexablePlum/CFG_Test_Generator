@@ -1,3 +1,4 @@
+using CfgTestGenerator.Common;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -9,7 +10,7 @@ internal static class MethodSelection
     {
         if (methods.Count == 0)
         {
-            return new Error("The source file contains no method declarations.");
+            return new NoMethodDeclarationsError();
         }
 
         if (methods.Count == 1)
@@ -26,7 +27,7 @@ internal static class MethodSelection
         var input = Console.ReadLine();
         if (!int.TryParse(input, out var number) || number < 1 || number > methods.Count)
         {
-            return new Error("Select a number from the list.");
+            return new InvalidSelectionError();
         }
 
         return methods[number - 1];

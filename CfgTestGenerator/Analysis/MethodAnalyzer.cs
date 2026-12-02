@@ -1,0 +1,85 @@
+using CfgTestGenerator.Common;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace CfgTestGenerator.Analysis;
+
+internal static class MethodAnalyzer
+{
+    public static Result Analyze(MethodDeclarationSyntax method)
+    {
+        var runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
+        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string platformAssemblies ||
+            string.IsNullOrEmpty(runtimeDirectory))
+        {
+            return new AnalysisError("Cannot locate the .NET runtime assemblies for source analysis.");
+        }
+
+        var references = new List<MetadataReference>();
+        foreach (var path in platformAssemblies.Split(Path.PathSeparator))
+        {
+            if (Path.GetDirectoryName(path) == runtimeDirectory)
+            {
+                references.Add(MetadataReference.CreateFromFile(path));
+            }
+        }
+
+        var syntaxTree = method.SyntaxTree;
+        var compilation = CSharpCompilation.Create(
+            "MethodAnalysis",
+            new[] { syntaxTree },
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var model = compilation.GetSemanticModel(syntaxTree);
+
+        foreach (var diagnostic in model.GetDiagnostics(method.Span))
+        {
+            if (diagnostic.Severity == DiagnosticSeverity.Error)
+            {
+                return new AnalysisError(diagnostic.ToString());
+            }
+        }
+
+        if (model.GetDeclaredSymbol(method) is not IMethodSymbol symbol)
+        {
+            return AnalysisError.At(method, "Cannot resolve the method declaration.");
+        }
+
+        if (!symbol.IsStatic || symbol.IsAsync || symbol.IsGenericMethod)
+        {
+            return AnalysisError.At(method, "Only static, non-generic, synchronous methods are supported.");
+        }
+
+        if (symbol.IsVararg)
+        {
+            return AnalysisError.At(method.ParameterList, "Variable argument lists (__arglist) are unsupported.");
+        }
+
+        if (symbol.RefKind != RefKind.None || !IsSupportedType(symbol.ReturnType))
+        {
+            return AnalysisError.At(method.ReturnType, "The return type must be bool, int, long, float or double, returned by value.");
+        }
+
+        for (var index = 0; index < symbol.Parameters.Length; index++)
+        {
+            var parameter = symbol.Parameters[index];
+            if (parameter.RefKind != RefKind.None || !IsSupportedType(parameter.Type))
+            {
+                return AnalysisError.At(method.ParameterList.Parameters[index],
+                    $"Parameter '{parameter.Name}' must be bool, int, long, float or double, passed by value.");
+            }
+        }
+
+        return MethodBodyValidator.Validate(method, model);
+    }
+
+    internal static bool IsSupportedType(ITypeSymbol? type)
+    {
+        return type?.SpecialType is SpecialType.System_Boolean
+            or SpecialType.System_Int32
+            or SpecialType.System_Int64
+            or SpecialType.System_Single
+            or SpecialType.System_Double;
+    }
+}

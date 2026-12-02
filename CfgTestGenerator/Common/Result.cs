@@ -1,16 +1,28 @@
-namespace CfgTestGenerator;
+namespace CfgTestGenerator.Common;
 
-internal sealed record Error(string Message);
+internal abstract record Result
+{
+    private Result()
+    {}
+
+    public sealed record Success : Result;
+
+    public sealed record Failure(Error Error) : Result;
+
+    public static implicit operator Result(Error error)
+    {
+        return new Failure(error);
+    }
+}
 
 internal abstract record Result<T> where T : notnull
 {
     private Result()
-    {
-    }
+    {}
 
     private sealed record Success(T Value) : Result<T>;
 
-    public sealed record Failure(string Message) : Result<T>;
+    public sealed record Failure(Error Error) : Result<T>;
 
     public static implicit operator Result<T>(T value)
     {
@@ -19,7 +31,7 @@ internal abstract record Result<T> where T : notnull
 
     public static implicit operator Result<T>(Error error)
     {
-        return new Failure(error.Message);
+        return new Failure(error);
     }
 
     public static explicit operator T(Result<T> result)

@@ -1,3 +1,4 @@
+using CfgTestGenerator.Common;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -22,23 +23,23 @@ internal sealed class CSharpSourceFile
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return new Error($"Cannot read source file: {exception.Message}");
+            return new ReadError(exception.Message);
         }
 
         var syntaxTree = CSharpSyntaxTree.ParseText(source, path: path);
-        var syntaxErrors = new List<string>();
+        var syntaxErrors = new List<Diagnostic>();
 
         foreach (var diagnostic in syntaxTree.GetDiagnostics())
         {
             if (diagnostic.Severity == DiagnosticSeverity.Error)
             {
-                syntaxErrors.Add(diagnostic.ToString());
+                syntaxErrors.Add(diagnostic);
             }
         }
 
         if (syntaxErrors.Count > 0)
         {
-            return new Error(string.Join(Environment.NewLine, syntaxErrors));
+            return new SyntaxError(syntaxErrors);
         }
 
         var methods = new List<MethodDeclarationSyntax>();

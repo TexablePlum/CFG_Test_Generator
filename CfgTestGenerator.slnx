@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="CfgTestGenerator.Tests/CfgTestGenerator.Tests.csproj" />
   <Project Path="CfgTestGenerator/CfgTestGenerator.csproj" />
 </Solution>
