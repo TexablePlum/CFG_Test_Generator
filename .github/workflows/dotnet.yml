@@ -1,0 +1,22 @@
+name: .NET CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore dependencies
+        run: dotnet restore CfgTestGenerator.slnx
+      - name: Build
+        run: dotnet build CfgTestGenerator.slnx --configuration Release --no-restore
+      - name: Run tests
+        run: dotnet test CfgTestGenerator.slnx --configuration Release --no-build
