@@ -21,7 +21,7 @@ Głównym kryterium porównywnawczym będzie osiągnięte pokrycie i liczba wyge
 
 ## Status
 
-Ustalanie założeń i zakresu projektu.
+Aplikacja wczytuje plik `.cs`, wykrywa zadeklarowane w nim metody i pozwala wybrać metodę do analizy.
 
 ## Uruchomienie
 
