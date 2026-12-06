@@ -9,6 +9,17 @@ internal static class MethodAnalyzer
 {
     public static Result Analyze(MethodDeclarationSyntax method)
     {
+        var result = AnalyzeWithModel(method);
+        if (result is Result<SemanticModel>.Failure failure)
+        {
+            return failure.Error;
+        }
+
+        return new Result.Success();
+    }
+
+    public static Result<SemanticModel> AnalyzeWithModel(MethodDeclarationSyntax method)
+    {
         var runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string platformAssemblies ||
             string.IsNullOrEmpty(runtimeDirectory))
@@ -71,7 +82,13 @@ internal static class MethodAnalyzer
             }
         }
 
-        return MethodBodyValidator.Validate(method, model);
+        var validation = MethodBodyValidator.Validate(method, model);
+        if (validation is Result.Failure failure)
+        {
+            return failure.Error;
+        }
+
+        return model;
     }
 
     internal static bool IsSupportedType(ITypeSymbol? type)
