@@ -21,7 +21,9 @@ Głównym kryterium porównywnawczym będzie osiągnięte pokrycie i liczba wyge
 
 ## Status
 
-Aplikacja wczytuje plik `.cs` i pozwala wybrać metodę do analizy. Roslyn rozpoznaje typy i symbole w kodzie, a aplikacja sprawdza, czy sygnatura i ciało wybranej metody mieszczą się w zakresie przyjętym w założeniach projektu. Przy nieobsługiwanej konstrukcji wskazuje jej miejsce w kodzie.
+Aplikacja wczytuje plik `.cs` i pozwala wybrać metodę do analizy. Kompilator Roslyn rozpoznaje typy i symbole w kodzie, a aplikacja sprawdza, czy sygnatura i ciało wybranej metody mieszczą się w zakresie przyjętym w założeniach projektu. Przy nieobsługiwanej konstrukcji wskazuje jej miejsce w kodzie.
+
+Aktualnie trwa rozwijanie funkcjonalności budownia grafu przepływu sterowania metody.
 
 ## Uruchomienie
 
