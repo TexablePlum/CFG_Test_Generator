@@ -89,6 +89,38 @@ internal static class ControlFlowGraphBuilder
                 return edgesAfterLoop;
             }
 
+            if (statement is DoStatementSyntax doStatement)
+            {
+                // With an empty body, the condition itself starts the loop.
+                var loopStartId = nodes.Count;
+                var loopJumps = new LoopJumps();
+                var loopBodyResult = BuildStatement(doStatement.Statement, incomingEdges, loopJumps);
+                if (loopBodyResult is Result<List<OpenEdge>>.Failure)
+                {
+                    return loopBodyResult;
+                }
+
+                var edgesToCondition = (List<OpenEdge>)loopBodyResult;
+                edgesToCondition.AddRange(loopJumps.ContinueEdges);
+                if (edgesToCondition.Count == 0)
+                {
+                    return loopJumps.BreakEdges;
+                }
+
+                var loopConditionResult = BuildCondition(doStatement.Condition, edgesToCondition);
+                if (loopConditionResult is Result<ConditionBranches>.Failure loopConditionFailure)
+                {
+                    return loopConditionFailure.Error;
+                }
+
+                var loopBranches = (ConditionBranches)loopConditionResult;
+                ConnectEdges(loopBranches.TrueEdges, loopStartId);
+
+                var edgesAfterLoop = loopBranches.FalseEdges;
+                edgesAfterLoop.AddRange(loopJumps.BreakEdges);
+                return edgesAfterLoop;
+            }
+
             if (statement is BreakStatementSyntax || statement is ContinueStatementSyntax)
             {
                 if (currentLoop is null)

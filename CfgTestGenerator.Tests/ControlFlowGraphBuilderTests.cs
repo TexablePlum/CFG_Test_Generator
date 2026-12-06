@@ -717,6 +717,127 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_EntersDoWhileBodyBeforeCheckingTheCondition()
+    {
+        var method = ReadValidatedMethod("""
+            public static int CountDigits(int value)
+            {
+                int digits = 0;
+                do
+                {
+                    value /= 10;
+                    digits++;
+                }
+                while (value != 0);
+
+                return digits;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(4, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var loop = Assert.IsType<DoStatementSyntax>(method.Body!.Statements[1]);
+        Assert.Same(loop.Condition, graph.Nodes[4].Syntax);
+    }
+
+    [Fact]
+    public void Build_RoutesDoWhileContinueToTheConditionAndBreakAfterTheLoop()
+    {
+        var method = ReadValidatedMethod("""
+            static int CountDown(int value, bool active, bool skip)
+            {
+                do
+                {
+                    value--;
+                    if (skip) continue;
+                    break;
+                }
+                while (value > 0 && active);
+
+                return value;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Continue),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(6, 1, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(5, 7, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(6, 7, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 7, ControlFlowEdgeKind.Break),
+                new ControlFlowEdge(7, 8, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_RechecksTheDoWhileConditionWhenTheBodyIsEmpty()
+    {
+        var method = ReadValidatedMethod("static int Score(bool repeat) { do { } while (repeat); return 0; }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 1, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_OmitsTheDoWhileConditionWhenAllPathsBreakOrReturn()
+    {
+        var method = ReadValidatedMethod("""
+            static int Score(bool stop, bool active)
+            {
+                do
+                {
+                    if (stop) break;
+                    return 1;
+                }
+                while (active);
+
+                return 0;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.Break),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
     [Theory]
     [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
