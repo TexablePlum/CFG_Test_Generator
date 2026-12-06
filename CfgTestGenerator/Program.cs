@@ -5,6 +5,7 @@ using CfgTestGenerator.Common;
 using CfgTestGenerator.ControlFlow;
 using CfgTestGenerator.Coverage;
 using CfgTestGenerator.Generation;
+using CfgTestGenerator.Metrics;
 using CfgTestGenerator.Tracing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -72,6 +73,7 @@ internal static class Program
         var model = (SemanticModel)analysisResult;
         Console.WriteLine($"Validated method: {MethodSelection.Describe(selectedMethod)}");
         Console.WriteLine($"CFG contains {graph.Nodes.Count} nodes and {graph.Edges.Count} edges.");
+        Console.WriteLine($"McCabe complexity = {CyclomaticComplexity.Measure(graph)}");
         if (selectAutomatically || exportTests)
         {
             var outputDirectory = exportTests ? args[2] : null;
@@ -105,7 +107,7 @@ internal static class Program
             PrintTrace(input.Argument, input.Trace);
         }
 
-        PrintCoverage(graph, inputs.Select(input => input.Trace));
+        PrintCoverage(graph, inputs.Select(input => input.Trace).ToArray());
         if (outputDirectory is not null)
         {
             var exportResult = XunitProjectExporter.Export(method, model, inputs, outputDirectory);
@@ -158,9 +160,10 @@ internal static class Program
         }
     }
 
-    private static void PrintCoverage(ControlFlowGraph graph, IEnumerable<ControlFlowTrace> traces)
+    private static void PrintCoverage(ControlFlowGraph graph, IReadOnlyCollection<ControlFlowTrace> traces)
     {
         var coverage = EdgeCoverage.Measure(graph, traces);
+        Console.WriteLine($"Test cases = {traces.Count}");
         Console.WriteLine($"Edge coverage = {coverage.CoveredEdges}/{coverage.TotalEdges}");
     }
 }
