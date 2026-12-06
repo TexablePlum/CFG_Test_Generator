@@ -65,25 +65,80 @@ public sealed class ControlFlowTracerTests
             trace.Edges);
     }
 
-    [Theory]
-    [InlineData("static int Score(long x) => 1;", 0)]
-    [InlineData("static int Score(int x) { x++; return x; }", 0)]
-    [InlineData("static int Score(int x) { while (x == 0) { } return x; }", 0)]
-    public void Trace_ReportsUnsupportedExecution(string declaration, int argument)
+    [Fact]
+    public void Trace_PreservesEvaluationOrderForVariableUpdates()
     {
-        var result = TraceMethod(declaration, argument);
+        var trace = (ControlFlowTrace)TraceMethod(
+            "static int Score(int x) { int previous = x++, doubled = x * 2; x += (x = 2); return previous + doubled + x; }",
+            3);
 
+        Assert.Equal(17, trace.ReturnValue);
+    }
+
+    [Fact]
+    public void Trace_FollowsLoopBackEdgesAndExecutesBothJumps()
+    {
+        var trace = (ControlFlowTrace)TraceMethod("""
+            static int Score(int x)
+            {
+                int sum = 0;
+                for (int i = 0; i < x; i++)
+                {
+                    if (i == 1) continue;
+                    if (i == 4) break;
+                    sum += i;
+                }
+
+                return sum;
+            }
+            """, 6);
+
+        Assert.Equal(5, trace.ReturnValue);
+        Assert.Contains(trace.Edges, edge => edge.Kind == ControlFlowEdgeKind.Continue);
+        Assert.Contains(trace.Edges, edge => edge.Kind == ControlFlowEdgeKind.Break);
+        Assert.True(trace.Edges.Count > trace.Edges.Distinct().Count());
+    }
+
+    [Fact]
+    public void Trace_UsesTheCapturedLeftOperandAfterTheRightOperandChangesIt()
+    {
+        var trace = (ControlFlowTrace)TraceMethod("""
+            static int Score(int x)
+            {
+                bool flag = false;
+                if ((flag = true) == (x > 0 && (flag = false))) return 1;
+                if (flag) return 2;
+                return 3;
+            }
+            """, 1);
+
+        Assert.Equal(3, trace.ReturnValue);
+    }
+
+    [Fact]
+    public void Trace_LimitsAnExecutionWithoutAnExit()
+    {
+        var result = TraceMethod("static int Score(int x) { while (x == 0) { } return x; }", 0, stepLimit: 10);
+
+        var failure = Assert.IsType<Result<ControlFlowTrace>.Failure>(result);
+        Assert.IsType<TraceLimitError>(failure.Error);
+    }
+
+    [Fact]
+    public void Trace_ReportsAnUnsupportedSignature()
+    {
+        var result = TraceMethod("static int Score(long x) => 1;", 0);
         var failure = Assert.IsType<Result<ControlFlowTrace>.Failure>(result);
         Assert.IsType<TraceError>(failure.Error);
     }
 
-    private static Result<ControlFlowTrace> TraceMethod(string declaration, int argument)
+    private static Result<ControlFlowTrace> TraceMethod(string declaration, int argument, int stepLimit = 10_000)
     {
         var tree = CSharpSyntaxTree.ParseText($"class Sample {{ {declaration} }}", path: "Sample.cs");
         var method = Assert.Single(tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>());
         var model = (SemanticModel)MethodAnalyzer.AnalyzeWithModel(method);
         var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
 
-        return ControlFlowTracer.Trace(method, model, graph, argument);
+        return ControlFlowTracer.Trace(method, model, graph, argument, stepLimit);
     }
 }

@@ -15,7 +15,8 @@ internal static class ControlFlowTracer
         MethodDeclarationSyntax method,
         SemanticModel model,
         ControlFlowGraph graph,
-        int argument)
+        int argument,
+        int stepLimit = 10_000)
     {
         if (model.GetDeclaredSymbol(method) is not IMethodSymbol symbol ||
             symbol.Parameters.Length != 1 ||
@@ -25,19 +26,32 @@ internal static class ControlFlowTracer
             return new TraceError("Tracing requires one int parameter and an int return value.");
         }
 
-        var evaluator = new IntExpressionEvaluator(model, symbol.Parameters[0], argument);
+        var evaluator = new ExpressionEvaluator(model, symbol, new object[] { argument });
+        try
+        {
+            return FollowGraph(graph, evaluator, stepLimit);
+        }
+        catch (TraceEvaluationException exception)
+        {
+            return new TraceError(exception.Message);
+        }
+        catch (ArithmeticException exception)
+        {
+            return new TraceError($"{exception.GetType().Name}: {exception.Message}");
+        }
+    }
+
+    private static Result<ControlFlowTrace> FollowGraph(
+        ControlFlowGraph graph,
+        ExpressionEvaluator evaluator,
+        int stepLimit)
+    {
         var outgoingEdges = graph.Edges.ToLookup(edge => edge.FromId);
-        var visitedNodes = new HashSet<int>();
         var visitedEdges = new List<ControlFlowEdge>();
         var node = graph.Nodes[0];
 
-        while (visitedNodes.Add(node.Id))
+        for (var step = 0; step < stepLimit; step++)
         {
-            if (node.Inputs is { Count: > 0 })
-            {
-                return new TraceError($"Tracing temporary values at node {node.Id} is unsupported.");
-            }
-
             if (node.Kind == ControlFlowNodeKind.Return)
             {
                 var expression = node.Syntax as ExpressionSyntax;
@@ -51,12 +65,7 @@ internal static class ControlFlowTracer
                     return new TraceError($"Return node {node.Id} has no expression.");
                 }
 
-                var valueResult = evaluator.EvaluateInteger(expression);
-                if (valueResult is Result<int>.Failure valueFailure)
-                {
-                    return valueFailure.Error;
-                }
-
+                var value = (int)evaluator.Evaluate(expression, node.Inputs);
                 var exitEdge = outgoingEdges[node.Id].SingleOrDefault(edge => edge.Kind == ControlFlowEdgeKind.Return);
                 if (exitEdge is null)
                 {
@@ -64,25 +73,10 @@ internal static class ControlFlowTracer
                 }
 
                 visitedEdges.Add(exitEdge);
-                return new ControlFlowTrace((int)valueResult, visitedEdges.AsReadOnly());
+                return new ControlFlowTrace(value, visitedEdges.AsReadOnly());
             }
 
-            var edgeKind = ControlFlowEdgeKind.Next;
-            if (node.Kind == ControlFlowNodeKind.Condition && node.Syntax is ExpressionSyntax condition)
-            {
-                var conditionResult = evaluator.EvaluateCondition(condition);
-                if (conditionResult is Result<bool>.Failure conditionFailure)
-                {
-                    return conditionFailure.Error;
-                }
-
-                edgeKind = (bool)conditionResult ? ControlFlowEdgeKind.True : ControlFlowEdgeKind.False;
-            }
-            else if (node.Kind != ControlFlowNodeKind.Entry)
-            {
-                return new TraceError($"Tracing a {node.Kind} node is unsupported.");
-            }
-
+            var edgeKind = ExecuteNode(node, evaluator);
             var nextEdge = outgoingEdges[node.Id].SingleOrDefault(edge => edge.Kind == edgeKind);
             if (nextEdge is null)
             {
@@ -93,6 +87,32 @@ internal static class ControlFlowTracer
             node = graph.Nodes[nextEdge.ToId];
         }
 
-        return new TraceError($"Tracing revisited node {node.Id} with the same argument.");
+        return new TraceLimitError(stepLimit);
+    }
+
+    private static ControlFlowEdgeKind ExecuteNode(ControlFlowNode node, ExpressionEvaluator evaluator)
+    {
+        switch (node.Kind)
+        {
+            case ControlFlowNodeKind.Entry:
+            case ControlFlowNodeKind.LoopHeader:
+                return ControlFlowEdgeKind.Next;
+            case ControlFlowNodeKind.Condition when node.Syntax is ExpressionSyntax condition:
+                return (bool)evaluator.Evaluate(condition, node.Inputs)
+                    ? ControlFlowEdgeKind.True
+                    : ControlFlowEdgeKind.False;
+            case ControlFlowNodeKind.Statement when node.Syntax is not null:
+                evaluator.ExecuteStatement(node.Syntax, node.Inputs);
+                return ControlFlowEdgeKind.Next;
+            case ControlFlowNodeKind.CaptureValue when node.ResultSlot is int slot && node.Syntax is ExpressionSyntax expression:
+                evaluator.Capture(slot, expression, node.Inputs);
+                return ControlFlowEdgeKind.Next;
+            case ControlFlowNodeKind.Break:
+                return ControlFlowEdgeKind.Break;
+            case ControlFlowNodeKind.Continue:
+                return ControlFlowEdgeKind.Continue;
+            default:
+                throw new TraceEvaluationException($"Tracing a {node.Kind} node is unsupported.");
+        }
     }
 }

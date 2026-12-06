@@ -15,6 +15,7 @@ internal sealed record InvalidSelectionError() : Error("Select a number from the
 
 internal sealed record GraphBuildError(string Message) : Error(Message);
 internal sealed record TraceError(string Message) : Error(Message);
+internal sealed record TraceLimitError(int Limit) : Error($"The trace exceeded the limit of {Limit} CFG steps.");
 internal sealed record TraceArgumentError(int Argument, Error Cause) : Error($"Argument {Argument}: {Cause.Message}");
 internal sealed record TestExportError(string Message) : Error(Message);
 

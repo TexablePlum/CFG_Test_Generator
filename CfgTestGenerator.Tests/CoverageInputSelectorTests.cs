@@ -57,7 +57,7 @@ public sealed class CoverageInputSelectorTests
     public void Select_ReportsTheArgumentWhenTracingFails()
     {
         var (method, model, graph) = ReadMethod(
-            "static int Score(int x) { if (x == 0) return 0; x++; return x; }");
+            "static int Score(int x) { if (x == 0) return 0; throw new System.InvalidOperationException(); }");
 
         var result = CoverageInputSelector.Select(method, model, graph);
 

@@ -18,6 +18,7 @@ internal static class CoverageInputSelector
         var uncoveredEdges = graph.Edges.ToHashSet();
         var triedArguments = new HashSet<int>();
         var selectedInputs = new List<TracedInput>();
+        TraceArgumentError? limitFailure = null;
 
         foreach (var argument in GetCandidates(model, graph))
         {
@@ -29,6 +30,12 @@ internal static class CoverageInputSelector
             var traceResult = ControlFlowTracer.Trace(method, model, graph, argument);
             if (traceResult is Result<ControlFlowTrace>.Failure failure)
             {
+                if (failure.Error is TraceLimitError)
+                {
+                    limitFailure ??= new TraceArgumentError(argument, failure.Error);
+                    continue;
+                }
+
                 return new TraceArgumentError(argument, failure.Error);
             }
 
@@ -44,6 +51,11 @@ internal static class CoverageInputSelector
             {
                 break;
             }
+        }
+
+        if (selectedInputs.Count == 0 && limitFailure is not null)
+        {
+            return limitFailure;
         }
 
         return selectedInputs;
