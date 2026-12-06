@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CfgTestGenerator.Tracing;
 
 internal sealed record ControlFlowTrace(int ReturnValue, IReadOnlyList<ControlFlowEdge> Edges);
+internal sealed record TracedInput(int Argument, ControlFlowTrace Trace);
 
 internal static class ControlFlowTracer
 {

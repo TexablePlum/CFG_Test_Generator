@@ -14,22 +14,26 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args.Length == 0)
+        var selectAutomatically = args.Length > 1 && args[1] == "--auto";
+        if (args.Length == 0 || (selectAutomatically && args.Length != 2))
         {
-            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [int-argument ...]");
+            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | int-argument ...]");
             return 1;
         }
 
         var arguments = new List<int>();
-        for (var index = 1; index < args.Length; index++)
+        if (!selectAutomatically)
         {
-            if (!int.TryParse(args[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var argument))
+            for (var index = 1; index < args.Length; index++)
             {
-                Console.Error.WriteLine($"Trace argument {index} must be a 32-bit integer.");
-                return 1;
-            }
+                if (!int.TryParse(args[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var argument))
+                {
+                    Console.Error.WriteLine($"Trace argument {index} must be a 32-bit integer.");
+                    return 1;
+                }
 
-            arguments.Add(argument);
+                arguments.Add(argument);
+            }
         }
 
         var sourceResult = CSharpSourceFile.Read(args[0]);
@@ -63,14 +67,39 @@ internal static class Program
         }
 
         var graph = (ControlFlowGraph)graphResult;
+        var model = (SemanticModel)analysisResult;
         Console.WriteLine($"Validated method: {MethodSelection.Describe(selectedMethod)}");
         Console.WriteLine($"CFG contains {graph.Nodes.Count} nodes and {graph.Edges.Count} edges.");
+        if (selectAutomatically)
+        {
+            return SelectArguments(selectedMethod, model, graph);
+        }
+
         if (arguments.Count == 0)
         {
             return 0;
         }
 
-        return TraceArguments(selectedMethod, (SemanticModel)analysisResult, graph, arguments);
+        return TraceArguments(selectedMethod, model, graph, arguments);
+    }
+
+    private static int SelectArguments(MethodDeclarationSyntax method, SemanticModel model, ControlFlowGraph graph)
+    {
+        var result = CoverageInputSelector.Select(method, model, graph);
+        if (result is Result<List<TracedInput>>.Failure failure)
+        {
+            Console.Error.WriteLine(failure.Error.Message);
+            return 1;
+        }
+
+        var inputs = (List<TracedInput>)result;
+        foreach (var input in inputs)
+        {
+            PrintTrace(input.Argument, input.Trace);
+        }
+
+        PrintCoverage(graph, inputs.Select(input => input.Trace));
+        return 0;
     }
 
     private static int TraceArguments(
@@ -85,23 +114,34 @@ internal static class Program
             var traceResult = ControlFlowTracer.Trace(method, model, graph, argument);
             if (traceResult is Result<ControlFlowTrace>.Failure traceFailure)
             {
-                Console.Error.WriteLine($"Argument {argument}: {traceFailure.Error.Message}");
+                var error = new TraceArgumentError(argument, traceFailure.Error);
+                Console.Error.WriteLine(error.Message);
                 return 1;
             }
 
             var trace = (ControlFlowTrace)traceResult;
             traces.Add(trace);
-            Console.WriteLine($"Argument = {argument}");
-            Console.WriteLine($"Return value = {trace.ReturnValue}");
-            Console.WriteLine("Visited edges");
-            foreach (var edge in trace.Edges)
-            {
-                Console.WriteLine($"  {edge.FromId} -> {edge.ToId} ({edge.Kind})");
-            }
+            PrintTrace(argument, trace);
         }
 
+        PrintCoverage(graph, traces);
+        return 0;
+    }
+
+    private static void PrintTrace(int argument, ControlFlowTrace trace)
+    {
+        Console.WriteLine($"Argument = {argument}");
+        Console.WriteLine($"Return value = {trace.ReturnValue}");
+        Console.WriteLine("Visited edges");
+        foreach (var edge in trace.Edges)
+        {
+            Console.WriteLine($"  {edge.FromId} -> {edge.ToId} ({edge.Kind})");
+        }
+    }
+
+    private static void PrintCoverage(ControlFlowGraph graph, IEnumerable<ControlFlowTrace> traces)
+    {
         var coverage = EdgeCoverage.Measure(graph, traces);
         Console.WriteLine($"Edge coverage = {coverage.CoveredEdges}/{coverage.TotalEdges}");
-        return 0;
     }
 }
