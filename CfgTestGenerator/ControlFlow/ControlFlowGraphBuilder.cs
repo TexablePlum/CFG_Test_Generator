@@ -14,6 +14,7 @@ internal static class ControlFlowGraphBuilder
         var edges = new List<ControlFlowEdge>();
         var edgesToExit = new List<OpenEdge>();
         var entryEdges = new List<OpenEdge> { new(entry.Id, ControlFlowEdgeKind.Next) };
+        var nextValueSlot = 0;
 
         Result<List<OpenEdge>> bodyResult;
         if (method.Body is BlockSyntax body)
@@ -270,22 +271,15 @@ internal static class ControlFlowGraphBuilder
 
         Result<List<OpenEdge>> BuildSimpleStatement(SyntaxNode syntax, List<OpenEdge> incomingEdges)
         {
-            if (ContainsShortCircuit(syntax))
+            if (syntax is ReturnStatementSyntax returnStatement)
             {
-                return new GraphBuildError("Unsupported short-circuit expression when computing a value.");
+                return BuildValueNode(ControlFlowNodeKind.Return, syntax, returnStatement.Expression, incomingEdges);
             }
 
-            if (syntax is ReturnStatementSyntax || syntax is ArrowExpressionClauseSyntax)
+            if (syntax is ArrowExpressionClauseSyntax arrowBody)
             {
-                var returnSyntax = syntax;
-                if (syntax is ArrowExpressionClauseSyntax arrowBody)
-                {
-                    returnSyntax = arrowBody.Expression;
-                }
-
-                var returnId = AddNode(ControlFlowNodeKind.Return, returnSyntax, incomingEdges);
-                edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
-                return new List<OpenEdge>();
+                var expression = arrowBody.Expression;
+                return BuildValueNode(ControlFlowNodeKind.Return, expression, expression, incomingEdges);
             }
 
             if (syntax is ThrowStatementSyntax)
@@ -295,17 +289,144 @@ internal static class ControlFlowGraphBuilder
                 return new List<OpenEdge>();
             }
 
-            var statementId = AddNode(ControlFlowNodeKind.Statement, syntax, incomingEdges);
-            return new List<OpenEdge> { new(statementId, ControlFlowEdgeKind.Next) };
+            var declaration = syntax as VariableDeclarationSyntax;
+            if (syntax is LocalDeclarationStatementSyntax localDeclaration)
+            {
+                declaration = localDeclaration.Declaration;
+            }
+
+            if (declaration is not null && ContainsShortCircuit(declaration))
+            {
+                var openEdges = incomingEdges;
+                foreach (var variable in declaration.Variables)
+                {
+                    var variableResult = BuildValueNode(
+                        ControlFlowNodeKind.Statement, variable, variable.Initializer?.Value, openEdges);
+                    if (variableResult is Result<List<OpenEdge>>.Failure)
+                    {
+                        return variableResult;
+                    }
+
+                    openEdges = (List<OpenEdge>)variableResult;
+                }
+
+                return openEdges;
+            }
+
+            if (syntax is ExpressionStatementSyntax statement)
+            {
+                return BuildValueNode(ControlFlowNodeKind.Statement, syntax, statement.Expression, incomingEdges);
+            }
+
+            return BuildValueNode(ControlFlowNodeKind.Statement, syntax, syntax as ExpressionSyntax, incomingEdges);
+        }
+
+        Result<List<OpenEdge>> BuildValueNode(
+            ControlFlowNodeKind kind,
+            SyntaxNode syntax,
+            ExpressionSyntax? value,
+            List<OpenEdge> incomingEdges)
+        {
+            var flow = new ExpressionFlow(incomingEdges);
+            if (value is not null)
+            {
+                var result = PrepareExpression(value, incomingEdges);
+                if (result is Result<ExpressionFlow>.Failure failure)
+                {
+                    return failure.Error;
+                }
+
+                flow = (ExpressionFlow)result;
+            }
+
+            var nodeId = AddNode(kind, syntax, flow.Edges, flow.Inputs);
+            if (kind == ControlFlowNodeKind.Return)
+            {
+                edgesToExit.Add(new OpenEdge(nodeId, ControlFlowEdgeKind.Return));
+                return new List<OpenEdge>();
+            }
+
+            return new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.Next) };
+        }
+
+        Result<ExpressionFlow> PrepareExpression(ExpressionSyntax expression, List<OpenEdge> incomingEdges)
+        {
+            if (!ContainsShortCircuit(expression))
+            {
+                return new ExpressionFlow(incomingEdges);
+            }
+
+            var unwrapped = UnwrapParentheses(expression);
+            if (IsShortCircuitExpression(unwrapped) || unwrapped.IsKind(SyntaxKind.LogicalNotExpression))
+            {
+                var conditionResult = BuildCondition(expression, incomingEdges);
+                if (conditionResult is Result<ConditionBranches>.Failure failure)
+                {
+                    return failure.Error;
+                }
+
+                var branches = (ConditionBranches)conditionResult;
+                var slot = nextValueSlot++;
+                var trueId = AddNode(
+                    ControlFlowNodeKind.CaptureValue, SyntaxFactory.LiteralExpression(SyntaxKind.TrueLiteralExpression),
+                    branches.TrueEdges, resultSlot: slot);
+                var falseId = AddNode(
+                    ControlFlowNodeKind.CaptureValue, SyntaxFactory.LiteralExpression(SyntaxKind.FalseLiteralExpression),
+                    branches.FalseEdges, resultSlot: slot);
+                var edgesToConsumer = new List<OpenEdge>
+                {
+                    new(trueId, ControlFlowEdgeKind.Next),
+                    new(falseId, ControlFlowEdgeKind.Next)
+                };
+
+                return new ExpressionFlow(edgesToConsumer, new[] { new ControlFlowValueReference(expression, slot) });
+            }
+
+            if (unwrapped is AssignmentExpressionSyntax assignment)
+            {
+                return PrepareExpression(assignment.Right, incomingEdges);
+            }
+
+            if (unwrapped is CastExpressionSyntax cast)
+            {
+                return PrepareExpression(cast.Expression, incomingEdges);
+            }
+
+            if (unwrapped is BinaryExpressionSyntax binary)
+            {
+                var leftResult = PrepareExpression(binary.Left, incomingEdges);
+                if (leftResult is Result<ExpressionFlow>.Failure || !ContainsShortCircuit(binary.Right))
+                {
+                    return leftResult;
+                }
+
+                // Evaluate the left operand before entering any of the paths on the right.
+                var left = (ExpressionFlow)leftResult;
+                var leftSlot = nextValueSlot++;
+                var leftId = AddNode(ControlFlowNodeKind.CaptureValue, binary.Left, left.Edges, left.Inputs, leftSlot);
+                var edgesToRight = new List<OpenEdge> { new(leftId, ControlFlowEdgeKind.Next) };
+                var rightResult = PrepareExpression(binary.Right, edgesToRight);
+                if (rightResult is Result<ExpressionFlow>.Failure)
+                {
+                    return rightResult;
+                }
+
+                var right = (ExpressionFlow)rightResult;
+                var inputs = new List<ControlFlowValueReference> { new(binary.Left, leftSlot) };
+                if (right.Inputs is not null)
+                {
+                    inputs.AddRange(right.Inputs);
+                }
+
+                return new ExpressionFlow(right.Edges, inputs.AsReadOnly());
+            }
+
+            return new GraphBuildError($"Unsupported short-circuit expression inside {unwrapped.Kind()}.");
         }
 
         Result<ConditionBranches> BuildCondition(ExpressionSyntax condition, List<OpenEdge> incomingEdges)
         {
-            var unwrappedCondition = condition;
-            while (unwrappedCondition is ParenthesizedExpressionSyntax parenthesized)
-            {
-                unwrappedCondition = parenthesized.Expression;
-            }
+            var unwrappedCondition = UnwrapParentheses(condition);
 
             if (unwrappedCondition is BinaryExpressionSyntax binary && IsShortCircuitExpression(binary))
             {
@@ -340,35 +461,43 @@ internal static class ControlFlowGraphBuilder
                 return new ConditionBranches(left.TrueEdges, right.FalseEdges);
             }
 
-            if (ContainsShortCircuit(condition))
+            if (unwrappedCondition is PrefixUnaryExpressionSyntax negation &&
+                negation.IsKind(SyntaxKind.LogicalNotExpression) &&
+                ContainsShortCircuit(negation.Operand))
             {
-                if (unwrappedCondition is PrefixUnaryExpressionSyntax negation &&
-                    negation.IsKind(SyntaxKind.LogicalNotExpression))
+                var operandResult = BuildCondition(negation.Operand, incomingEdges);
+                if (operandResult is Result<ConditionBranches>.Failure)
                 {
-                    var operandResult = BuildCondition(negation.Operand, incomingEdges);
-                    if (operandResult is Result<ConditionBranches>.Failure)
-                    {
-                        return operandResult;
-                    }
-
-                    var operandBranches = (ConditionBranches)operandResult;
-                    return new ConditionBranches(
-                        TrueEdges: operandBranches.FalseEdges,
-                        FalseEdges: operandBranches.TrueEdges);
+                    return operandResult;
                 }
 
-                return new GraphBuildError("Unsupported short-circuit expression in a condition.");
+                var operandBranches = (ConditionBranches)operandResult;
+                return new ConditionBranches(
+                    TrueEdges: operandBranches.FalseEdges,
+                    FalseEdges: operandBranches.TrueEdges);
             }
 
-            var nodeId = AddNode(ControlFlowNodeKind.Condition, condition, incomingEdges);
+            var flowResult = PrepareExpression(condition, incomingEdges);
+            if (flowResult is Result<ExpressionFlow>.Failure flowFailure)
+            {
+                return flowFailure.Error;
+            }
+
+            var flow = (ExpressionFlow)flowResult;
+            var nodeId = AddNode(ControlFlowNodeKind.Condition, condition, flow.Edges, flow.Inputs);
             var trueEdges = new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.True) };
             var falseEdges = new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.False) };
             return new ConditionBranches(trueEdges, falseEdges);
         }
 
-        int AddNode(ControlFlowNodeKind kind, SyntaxNode? syntax, List<OpenEdge> incomingEdges)
+        int AddNode(
+            ControlFlowNodeKind kind,
+            SyntaxNode? syntax,
+            List<OpenEdge> incomingEdges,
+            IReadOnlyList<ControlFlowValueReference>? inputs = null,
+            int? resultSlot = null)
         {
-            var node = new ControlFlowNode(nodes.Count, kind, syntax);
+            var node = new ControlFlowNode(nodes.Count, kind, syntax, inputs, resultSlot);
             nodes.Add(node);
             ConnectEdges(incomingEdges, node.Id);
             return node.Id;
@@ -381,6 +510,16 @@ internal static class ControlFlowGraphBuilder
                 edges.Add(new ControlFlowEdge(edge.FromId, targetId, edge.Kind));
             }
         }
+    }
+
+    private static ExpressionSyntax UnwrapParentheses(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
     }
 
     private static bool ContainsShortCircuit(SyntaxNode syntax)
@@ -403,6 +542,7 @@ internal static class ControlFlowGraphBuilder
 
     private sealed record OpenEdge(int FromId, ControlFlowEdgeKind Kind);
     private sealed record ConditionBranches(List<OpenEdge> TrueEdges, List<OpenEdge> FalseEdges);
+    private sealed record ExpressionFlow(List<OpenEdge> Edges, IReadOnlyList<ControlFlowValueReference>? Inputs = null);
 
     private sealed class LoopJumps
     {

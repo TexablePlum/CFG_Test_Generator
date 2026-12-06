@@ -1,6 +1,7 @@
 using CfgTestGenerator.Analysis;
 using CfgTestGenerator.Cli;
 using CfgTestGenerator.Common;
+using CfgTestGenerator.ControlFlow;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator;
@@ -38,7 +39,16 @@ internal static class Program
             return 1;
         }
 
+        var graphResult = ControlFlowGraphBuilder.Build(selectedMethod);
+        if (graphResult is Result<ControlFlowGraph>.Failure graphFailure)
+        {
+            Console.Error.WriteLine(graphFailure.Error.Message);
+            return 1;
+        }
+
+        var graph = (ControlFlowGraph)graphResult;
         Console.WriteLine($"Validated method: {MethodSelection.Describe(selectedMethod)}");
+        Console.WriteLine($"CFG contains {graph.Nodes.Count} nodes and {graph.Edges.Count} edges.");
         return 0;
     }
 }

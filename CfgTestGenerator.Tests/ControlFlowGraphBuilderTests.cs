@@ -1054,18 +1054,129 @@ public sealed class ControlFlowGraphBuilderTests
     }
 
     [Theory]
-    [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
-    [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
-    [InlineData("static bool Compute(bool x, bool y) { return x || y; }")]
-    [InlineData("static bool Compute(bool x, bool y) => x && y;")]
-    public void Build_RejectsMethodsOutsideTheCurrentScope(string declaration)
+    [InlineData("static bool Compute(bool a, bool b) { return a && b; }", true)]
+    [InlineData("static bool Compute(bool a, bool b) => a && b;", true)]
+    [InlineData("static bool Compute(bool a, bool b) { return a || b; }", false)]
+    [InlineData("static bool Compute(bool a, bool b) => a || b;", false)]
+    public void Build_ReturnsTheCapturedShortCircuitResult(string declaration, bool isAnd)
     {
         var method = ReadValidatedMethod(declaration);
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
 
-        var result = ControlFlowGraphBuilder.Build(method);
+        var whenTrue = graph.Nodes[3];
+        var whenFalse = graph.Nodes[4];
+        var returnNode = graph.Nodes[5];
+        Assert.Equal(ControlFlowNodeKind.CaptureValue, whenTrue.Kind);
+        Assert.Equal(ControlFlowNodeKind.CaptureValue, whenFalse.Kind);
+        Assert.Equal(SyntaxKind.TrueLiteralExpression, whenTrue.Syntax!.Kind());
+        Assert.Equal(SyntaxKind.FalseLiteralExpression, whenFalse.Syntax!.Kind());
+        Assert.Equal(ControlFlowNodeKind.Return, returnNode.Kind);
+        var input = Assert.Single(returnNode.Inputs!);
+        Assert.Equal(whenTrue.ResultSlot, input.Slot);
+        Assert.Equal(whenFalse.ResultSlot, input.Slot);
 
-        var failure = Assert.IsType<Result<ControlFlowGraph>.Failure>(result);
-        Assert.IsType<GraphBuildError>(failure.Error);
+        var evaluateRight = isAnd ? ControlFlowEdgeKind.True : ControlFlowEdgeKind.False;
+        var skipRight = isAnd ? ControlFlowEdgeKind.False : ControlFlowEdgeKind.True;
+        var skippedResult = isAnd ? whenFalse : whenTrue;
+        Assert.Equal(8, graph.Edges.Count);
+        Assert.Contains(new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(1, 2, evaluateRight), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(1, skippedResult.Id, skipRight), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False), graph.Edges);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges.Skip(5));
+    }
+
+    [Fact]
+    public void Build_UsesCapturedResultsInDeclarationsThenAssignments()
+    {
+        var method = ReadValidatedMethod("""
+            static bool Compute(bool a, bool b, bool c)
+            {
+                bool first = a && b, second = first;
+                second = second || c;
+                return second;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        var first = graph.Nodes[5];
+        var second = graph.Nodes[6];
+        var assignment = graph.Nodes[11];
+        var declaration = Assert.IsType<LocalDeclarationStatementSyntax>(method.Body!.Statements[0]);
+        Assert.Same(declaration.Declaration.Variables[0], first.Syntax);
+        Assert.Same(declaration.Declaration.Variables[1], second.Syntax);
+        Assert.Same(method.Body.Statements[1], assignment.Syntax);
+        var firstInput = Assert.Single(first.Inputs!);
+        var assignmentInput = Assert.Single(assignment.Inputs!);
+        Assert.Equal(graph.Nodes[3].ResultSlot, firstInput.Slot);
+        Assert.Equal(graph.Nodes[9].ResultSlot, assignmentInput.Slot);
+        Assert.NotEqual(firstInput.Slot, assignmentInput.Slot);
+        Assert.Contains(new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(9, 11, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(10, 11, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(11, 12, ControlFlowEdgeKind.Next), graph.Edges);
+    }
+
+    [Fact]
+    public void Build_CapturesTheLeftOperandBeforeABranchingRightOperand()
+    {
+        var method = ReadValidatedMethod("""
+            static bool Compute(bool a, bool flag)
+            {
+                if ((flag = true) == (a && (flag = false))) return flag;
+                return false;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        var ifStatement = Assert.IsType<IfStatementSyntax>(method.Body!.Statements[0]);
+        var comparison = Assert.IsType<BinaryExpressionSyntax>(ifStatement.Condition);
+        var left = graph.Nodes[1];
+        var compare = graph.Nodes[6];
+        Assert.Equal(ControlFlowNodeKind.CaptureValue, left.Kind);
+        Assert.Same(comparison.Left, left.Syntax);
+        Assert.Same(comparison, compare.Syntax);
+        Assert.Collection(
+            compare.Inputs!,
+            input =>
+            {
+                Assert.Same(comparison.Left, input.Expression);
+                Assert.Equal(left.ResultSlot, input.Slot);
+            },
+            input =>
+            {
+                Assert.Same(comparison.Right, input.Expression);
+                Assert.Equal(graph.Nodes[4].ResultSlot, input.Slot);
+                Assert.Equal(graph.Nodes[5].ResultSlot, input.Slot);
+            });
+        Assert.Contains(new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(2, 5, ControlFlowEdgeKind.False), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(4, 6, ControlFlowEdgeKind.Next), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Next), graph.Edges);
+    }
+
+    [Fact]
+    public void Build_UsesTheLeftBooleanValueInANegatedComparison()
+    {
+        var method = ReadValidatedMethod("static int Compute(bool a, bool b) { if (!((a && b) == a)) return 1; return 0; }");
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+
+        Assert.Equal(ControlFlowNodeKind.Condition, graph.Nodes[5].Kind);
+        var input = Assert.Single(graph.Nodes[5].Inputs!);
+        Assert.Equal(graph.Nodes[3].ResultSlot, input.Slot);
+        Assert.Equal(graph.Nodes[4].ResultSlot, input.Slot);
+        Assert.Contains(new ControlFlowEdge(5, 6, ControlFlowEdgeKind.False), graph.Edges);
+        Assert.Contains(new ControlFlowEdge(5, 7, ControlFlowEdgeKind.True), graph.Edges);
     }
 
     private static MethodDeclarationSyntax ReadValidatedMethod(string declaration)
