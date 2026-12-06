@@ -24,7 +24,7 @@ public sealed class CoverageInputSelectorTests
 
         var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
 
-        Assert.Equal(new[] { 0, expectedArgument }, inputs.Select(input => input.Argument));
+        Assert.Equal(new[] { 0, expectedArgument }, inputs.Select(input => (int)Assert.Single(input.Arguments)));
         Assert.Equal(new EdgeCoverage(5, 5), EdgeCoverage.Measure(graph, inputs.Select(input => input.Trace)));
     }
 
@@ -36,7 +36,7 @@ public sealed class CoverageInputSelectorTests
 
         var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
 
-        Assert.Equal(new[] { 0, 101, 102 }, inputs.Select(input => input.Argument));
+        Assert.Equal(new[] { 0, 101, 102 }, inputs.Select(input => (int)Assert.Single(input.Arguments)));
         Assert.Equal(new EdgeCoverage(7, 7), EdgeCoverage.Measure(graph, inputs.Select(input => input.Trace)));
     }
 
@@ -49,22 +49,34 @@ public sealed class CoverageInputSelectorTests
         var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
 
         var input = Assert.Single(inputs);
-        Assert.Equal(0, input.Argument);
+        Assert.Equal(0, Assert.Single(input.Arguments));
         Assert.Equal(new EdgeCoverage(3, 5), EdgeCoverage.Measure(graph, inputs.Select(item => item.Trace)));
     }
 
     [Fact]
-    public void Select_ReportsTheArgumentWhenTracingFails()
+    public void Select_RetainsCasesEndingInAnException()
     {
         var (method, model, graph) = ReadMethod(
             "static int Score(int x) { if (x == 0) return 0; throw new System.InvalidOperationException(); }");
 
-        var result = CoverageInputSelector.Select(method, model, graph);
+        var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
 
-        var failure = Assert.IsType<Result<List<TracedInput>>.Failure>(result);
-        var error = Assert.IsType<TraceArgumentError>(failure.Error);
-        Assert.Equal(1, error.Argument);
-        Assert.IsType<TraceError>(error.Cause);
+        var throwing = Assert.Single(inputs, input => input.Trace.Outcome is ExecutionOutcome.Threw);
+        Assert.Equal(1, Assert.Single(throwing.Arguments));
+        Assert.Equal(new EdgeCoverage(5, 5), EdgeCoverage.Measure(graph, inputs.Select(input => input.Trace)));
+    }
+
+    [Fact]
+    public void Select_CombinesBooleanAndFloatingPointArguments()
+    {
+        var (method, model, graph) = ReadMethod(
+            "static bool Score(bool enabled, double x) => enabled && x > 0.5;");
+
+        var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
+
+        Assert.Equal(3, inputs.Count);
+        Assert.Contains(inputs, input => input.Arguments[0] is true && (double)input.Arguments[1] > 0.5);
+        Assert.Equal(graph.Edges.Count, EdgeCoverage.Measure(graph, inputs.Select(input => input.Trace)).CoveredEdges);
     }
 
     private static (MethodDeclarationSyntax Method, SemanticModel Model, ControlFlowGraph Graph) ReadMethod(

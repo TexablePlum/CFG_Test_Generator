@@ -45,8 +45,8 @@ public sealed class XunitProjectExporterTests
 
             var tests = File.ReadAllText(Path.Combine(projectDirectory, "RegressionTests.cs"));
             Assert.Contains("\"Demo.Outer+Inner\"", tests);
-            Assert.Contains("[InlineData(0, 7)]", tests);
-            Assert.Contains("[InlineData(1, 1)]", tests);
+            Assert.Contains("new object[] { 0 }, 7, null", tests);
+            Assert.Contains("new object[] { 1 }, 1, null", tests);
         }
         finally
         {

@@ -6,8 +6,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Tracing;
 
-internal sealed record ControlFlowTrace(int ReturnValue, IReadOnlyList<ControlFlowEdge> Edges);
-internal sealed record TracedInput(int Argument, ControlFlowTrace Trace);
+internal sealed record ControlFlowTrace(ExecutionOutcome Outcome, IReadOnlyList<ControlFlowEdge> Edges);
+internal sealed record TracedInput(IReadOnlyList<object> Arguments, ControlFlowTrace Trace);
 
 internal static class ControlFlowTracer
 {
@@ -15,79 +15,106 @@ internal static class ControlFlowTracer
         MethodDeclarationSyntax method,
         SemanticModel model,
         ControlFlowGraph graph,
-        int argument,
+        IReadOnlyList<object> arguments,
         int stepLimit = 10_000)
     {
         if (model.GetDeclaredSymbol(method) is not IMethodSymbol symbol ||
-            symbol.Parameters.Length != 1 ||
-            symbol.Parameters[0].Type.SpecialType != SpecialType.System_Int32 ||
-            symbol.ReturnType.SpecialType != SpecialType.System_Int32)
+            arguments.Count != symbol.Parameters.Length)
         {
-            return new TraceError("Tracing requires one int parameter and an int return value.");
+            return new TraceError("Tracing requires one argument for each method parameter.");
         }
 
-        var evaluator = new ExpressionEvaluator(model, symbol, new object[] { argument });
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var parameter = symbol.Parameters[index];
+            if (arguments[index].GetType() != PrimitiveTypes.RuntimeType(parameter.Type.SpecialType))
+            {
+                return new TraceError($"Argument '{parameter.Name}' must have type {parameter.Type}.");
+            }
+        }
+
+        var evaluator = new ExpressionEvaluator(model, symbol, arguments);
         try
         {
-            return FollowGraph(graph, evaluator, stepLimit);
+            return FollowGraph(graph, evaluator, model, symbol.ReturnType.SpecialType, stepLimit);
         }
         catch (TraceEvaluationException exception)
         {
             return new TraceError(exception.Message);
-        }
-        catch (ArithmeticException exception)
-        {
-            return new TraceError($"{exception.GetType().Name}: {exception.Message}");
         }
     }
 
     private static Result<ControlFlowTrace> FollowGraph(
         ControlFlowGraph graph,
         ExpressionEvaluator evaluator,
+        SemanticModel model,
+        SpecialType returnType,
         int stepLimit)
     {
         var outgoingEdges = graph.Edges.ToLookup(edge => edge.FromId);
         var visitedEdges = new List<ControlFlowEdge>();
         var node = graph.Nodes[0];
 
-        for (var step = 0; step < stepLimit; step++)
+        try
         {
-            if (node.Kind == ControlFlowNodeKind.Return)
+            for (var step = 0; step < stepLimit; step++)
             {
-                var expression = node.Syntax as ExpressionSyntax;
-                if (node.Syntax is ReturnStatementSyntax statement)
+                if (node.Kind is ControlFlowNodeKind.Return or ControlFlowNodeKind.Throw)
                 {
-                    expression = statement.Expression;
+                    var outcome = EvaluateExit(node, evaluator, model, returnType);
+                    var exitKind = node.Kind == ControlFlowNodeKind.Return
+                        ? ControlFlowEdgeKind.Return
+                        : ControlFlowEdgeKind.Throw;
+                    var exitEdge = outgoingEdges[node.Id].Single(edge => edge.Kind == exitKind);
+                    visitedEdges.Add(exitEdge);
+                    return new ControlFlowTrace(outcome, visitedEdges.AsReadOnly());
                 }
 
-                if (expression is null)
+                var edgeKind = ExecuteNode(node, evaluator);
+                var nextEdge = outgoingEdges[node.Id].SingleOrDefault(edge => edge.Kind == edgeKind);
+                if (nextEdge is null)
                 {
-                    return new TraceError($"Return node {node.Id} has no expression.");
+                    return new TraceError($"Node {node.Id} has no {edgeKind} edge.");
                 }
 
-                var value = (int)evaluator.Evaluate(expression, node.Inputs);
-                var exitEdge = outgoingEdges[node.Id].SingleOrDefault(edge => edge.Kind == ControlFlowEdgeKind.Return);
-                if (exitEdge is null)
-                {
-                    return new TraceError($"Return node {node.Id} has no edge to the method exit.");
-                }
-
-                visitedEdges.Add(exitEdge);
-                return new ControlFlowTrace(value, visitedEdges.AsReadOnly());
+                visitedEdges.Add(nextEdge);
+                node = graph.Nodes[nextEdge.ToId];
             }
-
-            var edgeKind = ExecuteNode(node, evaluator);
-            var nextEdge = outgoingEdges[node.Id].SingleOrDefault(edge => edge.Kind == edgeKind);
-            if (nextEdge is null)
-            {
-                return new TraceError($"Node {node.Id} has no {edgeKind} edge.");
-            }
-
-            visitedEdges.Add(nextEdge);
-            node = graph.Nodes[nextEdge.ToId];
+        }
+        catch (ArithmeticException exception)
+        {
+            var outcome = new ExecutionOutcome.Threw(exception.GetType().FullName!);
+            return new ControlFlowTrace(outcome, visitedEdges.AsReadOnly());
         }
 
         return new TraceLimitError(stepLimit);
+    }
+
+    private static ExecutionOutcome EvaluateExit(
+        ControlFlowNode node,
+        ExpressionEvaluator evaluator,
+        SemanticModel model,
+        SpecialType returnType)
+    {
+        if (node.Syntax is ThrowStatementSyntax { Expression: { } thrown } &&
+            model.GetTypeInfo(thrown).Type is INamedTypeSymbol exceptionType)
+        {
+            return new ExecutionOutcome.Threw(PrimitiveTypes.MetadataName(exceptionType));
+        }
+
+        var expression = node.Syntax as ExpressionSyntax;
+        if (node.Syntax is ReturnStatementSyntax statement)
+        {
+            expression = statement.Expression;
+        }
+
+        if (expression is null)
+        {
+            throw new TraceEvaluationException($"Exit node {node.Id} has no supported expression.");
+        }
+
+        var value = evaluator.Evaluate(expression, node.Inputs);
+        return new ExecutionOutcome.Returned(ExpressionEvaluator.ConvertValue(value, returnType));
     }
 
     private static ControlFlowEdgeKind ExecuteNode(ControlFlowNode node, ExpressionEvaluator evaluator)

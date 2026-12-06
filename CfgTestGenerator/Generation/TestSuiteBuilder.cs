@@ -39,37 +39,26 @@ internal static class TestSuiteBuilder
         }
 
         var cases = inputs
-            .Select(input => new RegressionTestCase(input.Argument, input.Trace.ReturnValue))
+            .Select(input => new RegressionTestCase(input.Arguments, input.Trace.Outcome))
             .ToArray();
 
-        return new TestSuite(method.SyntaxTree.FilePath, (string)typeNameResult, symbol.MetadataName, className, cases);
+        var parameterTypes = symbol.Parameters
+            .Select(parameter => PrimitiveTypes.RuntimeType(parameter.Type.SpecialType))
+            .ToArray();
+        return new TestSuite(method.SyntaxTree.FilePath, (string)typeNameResult, symbol.MetadataName,
+            className, parameterTypes, cases);
     }
 
     private static Result<string> GetContainingTypeName(IMethodSymbol method)
     {
-        var containingTypes = new Stack<string>();
         for (var type = method.ContainingType; type is not null; type = type.ContainingType)
         {
             if (type.Arity != 0 || type.IsFileLocal)
             {
                 return new TestExportError("Test export requires a non-generic containing type without the file modifier.");
             }
-
-            containingTypes.Push(type.MetadataName);
         }
 
-        var namespaces = new Stack<string>();
-        for (var scope = method.ContainingNamespace; !scope.IsGlobalNamespace; scope = scope.ContainingNamespace)
-        {
-            namespaces.Push(scope.MetadataName);
-        }
-
-        var typeName = string.Join('+', containingTypes);
-        if (namespaces.Count == 0)
-        {
-            return typeName;
-        }
-
-        return $"{string.Join('.', namespaces)}.{typeName}";
+        return PrimitiveTypes.MetadataName(method.ContainingType);
     }
 }

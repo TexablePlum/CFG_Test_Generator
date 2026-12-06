@@ -39,7 +39,7 @@ public sealed class EdgeCoverageTests
         var traces = new List<ControlFlowTrace>();
         foreach (var argument in arguments)
         {
-            traces.Add((ControlFlowTrace)ControlFlowTracer.Trace(method, model, graph, argument));
+            traces.Add((ControlFlowTrace)ControlFlowTracer.Trace(method, model, graph, new object[] { argument }));
         }
 
         return EdgeCoverage.Measure(graph, traces);

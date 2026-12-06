@@ -1,4 +1,3 @@
-using System.Globalization;
 using CfgTestGenerator.Analysis;
 using CfgTestGenerator.Cli;
 using CfgTestGenerator.Common;
@@ -8,6 +7,7 @@ using CfgTestGenerator.Generation;
 using CfgTestGenerator.Metrics;
 using CfgTestGenerator.Tracing;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator;
@@ -28,7 +28,7 @@ internal static class Program
         };
         if (!validArguments)
         {
-            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | int-argument ...]");
+            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | argument[,argument] ...]");
             Console.Error.WriteLine("       CfgTestGenerator <source.cs> --export <framework> <output-directory>");
             Console.Error.WriteLine("       CfgTestGenerator <source.cs> --xunit <output-directory>");
             return 1;
@@ -51,21 +51,6 @@ internal static class Program
         }
 
         var selectAutomatically = option == "--auto" || export is not null;
-        var arguments = new List<int>();
-        if (!selectAutomatically)
-        {
-            for (var index = 1; index < args.Length; index++)
-            {
-                if (!int.TryParse(args[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var argument))
-                {
-                    Console.Error.WriteLine($"Trace argument {index} must be a 32-bit integer.");
-                    return 1;
-                }
-
-                arguments.Add(argument);
-            }
-        }
-
         var sourceResult = CSharpSourceFile.Read(args[0]);
         if (sourceResult is Result<CSharpSourceFile>.Failure readFailure)
         {
@@ -106,12 +91,20 @@ internal static class Program
             return SelectArguments(selectedMethod, model, graph, export);
         }
 
-        if (arguments.Count == 0)
+        if (args.Length == 1)
         {
             return 0;
         }
 
-        return TraceArguments(selectedMethod, model, graph, arguments);
+        var symbol = model.GetDeclaredSymbol(selectedMethod)!;
+        var argumentsResult = TraceArgumentParser.Parse(symbol, args[1..]);
+        if (argumentsResult is Result<List<IReadOnlyList<object>>>.Failure argumentsFailure)
+        {
+            Console.Error.WriteLine(argumentsFailure.Error.Message);
+            return 1;
+        }
+
+        return TraceArguments(selectedMethod, model, graph, (List<IReadOnlyList<object>>)argumentsResult);
     }
 
     private static int SelectArguments(
@@ -130,7 +123,7 @@ internal static class Program
         var inputs = (List<TracedInput>)result;
         foreach (var input in inputs)
         {
-            PrintTrace(input.Argument, input.Trace);
+            PrintTrace(input.Arguments, input.Trace);
         }
 
         PrintCoverage(graph, inputs.Select(input => input.Trace).ToArray());
@@ -160,32 +153,41 @@ internal static class Program
         MethodDeclarationSyntax method,
         SemanticModel model,
         ControlFlowGraph graph,
-        IReadOnlyList<int> arguments)
+        IReadOnlyList<IReadOnlyList<object>> cases)
     {
         var traces = new List<ControlFlowTrace>();
-        foreach (var argument in arguments)
+        foreach (var arguments in cases)
         {
-            var traceResult = ControlFlowTracer.Trace(method, model, graph, argument);
+            var traceResult = ControlFlowTracer.Trace(method, model, graph, arguments);
             if (traceResult is Result<ControlFlowTrace>.Failure traceFailure)
             {
-                var error = new TraceArgumentError(argument, traceFailure.Error);
+                var error = new TraceArgumentError(arguments, traceFailure.Error);
                 Console.Error.WriteLine(error.Message);
                 return 1;
             }
 
             var trace = (ControlFlowTrace)traceResult;
             traces.Add(trace);
-            PrintTrace(argument, trace);
+            PrintTrace(arguments, trace);
         }
 
         PrintCoverage(graph, traces);
         return 0;
     }
 
-    private static void PrintTrace(int argument, ControlFlowTrace trace)
+    private static void PrintTrace(IReadOnlyList<object> arguments, ControlFlowTrace trace)
     {
-        Console.WriteLine($"Argument = {argument}");
-        Console.WriteLine($"Return value = {trace.ReturnValue}");
+        var values = string.Join(", ", arguments.Select(PrimitiveTypes.Display));
+        Console.WriteLine($"Arguments = ({values})");
+        if (trace.Outcome is ExecutionOutcome.Returned returned)
+        {
+            Console.WriteLine($"Return value = {PrimitiveTypes.Display(returned.Value)}");
+        }
+        else if (trace.Outcome is ExecutionOutcome.Threw exception)
+        {
+            Console.WriteLine($"Exception = {exception.ExceptionType}");
+        }
+
         Console.WriteLine("Visited edges");
         foreach (var edge in trace.Edges)
         {
