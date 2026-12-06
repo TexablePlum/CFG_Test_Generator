@@ -496,6 +496,107 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_RechecksTheWhileConditionAfterTheBody()
+    {
+        var method = ReadValidatedMethod("""
+            static int CountDown(int value)
+            {
+                while (value > 0)
+                {
+                    value--;
+                }
+
+                return value;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                ControlFlowNodeKind.Entry,
+                ControlFlowNodeKind.Condition,
+                ControlFlowNodeKind.Statement,
+                ControlFlowNodeKind.Return,
+                ControlFlowNodeKind.Exit
+            },
+            graph.Nodes.Select(node => node.Kind));
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var loop = Assert.IsType<WhileStatementSyntax>(method.Body!.Statements[0]);
+        Assert.Same(loop.Condition, graph.Nodes[1].Syntax);
+    }
+
+    [Fact]
+    public void Build_RechecksTheFirstOperandOfACompoundWhileCondition()
+    {
+        var method = ReadValidatedMethod("""
+            static int CountDown(int value, bool enabled)
+            {
+                while (value > 0 && enabled) value--;
+                return value;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(3, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_ExitsTheMethodWhenTheWhileBodyReturns()
+    {
+        var method = ReadValidatedMethod("static int Score(bool active) { while (active) return 1; return 0; }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_ConnectsAnEmptyWhileBodyBackToTheConditionWithoutReturn()
+    {
+        var method = ReadValidatedMethod("static int Spin() { while (true) { } }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 1, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.False)
+            },
+            graph.Edges);
+    }
+
     [Theory]
     [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]

@@ -27,11 +27,6 @@ internal static class ControlFlowGraphBuilder
             return bodyFailure.Error;
         }
 
-        if (edgesToExit.Count == 0)
-        {
-            return new GraphBuildError("The CFG builder currently requires a return statement.");
-        }
-
         edgesToExit.AddRange((List<OpenEdge>)bodyResult);
         AddNode(ControlFlowNodeKind.Exit, null, edgesToExit);
         return new ControlFlowGraph(nodes.AsReadOnly(), edges.AsReadOnly());
@@ -63,6 +58,27 @@ internal static class ControlFlowGraphBuilder
             if (statement is EmptyStatementSyntax)
             {
                 return incomingEdges;
+            }
+
+            if (statement is WhileStatementSyntax whileStatement)
+            {
+                // The next node starts the condition, even when it has multiple operands.
+                var conditionStartId = nodes.Count;
+                var loopConditionResult = BuildCondition(whileStatement.Condition, incomingEdges);
+                if (loopConditionResult is Result<ConditionBranches>.Failure loopConditionFailure)
+                {
+                    return loopConditionFailure.Error;
+                }
+
+                var loopBranches = (ConditionBranches)loopConditionResult;
+                var loopBodyResult = BuildStatement(whileStatement.Statement, loopBranches.TrueEdges);
+                if (loopBodyResult is Result<List<OpenEdge>>.Failure)
+                {
+                    return loopBodyResult;
+                }
+
+                ConnectEdges((List<OpenEdge>)loopBodyResult, conditionStartId);
+                return loopBranches.FalseEdges;
             }
 
             if (statement is not IfStatementSyntax ifStatement)
@@ -179,7 +195,7 @@ internal static class ControlFlowGraphBuilder
                         FalseEdges: operandBranches.TrueEdges);
                 }
 
-                return new GraphBuildError("Unsupported short-circuit expression in an if condition.");
+                return new GraphBuildError("Unsupported short-circuit expression in a condition.");
             }
 
             var nodeId = AddNode(ControlFlowNodeKind.Condition, condition, incomingEdges);
@@ -192,12 +208,16 @@ internal static class ControlFlowGraphBuilder
         {
             var node = new ControlFlowNode(nodes.Count, kind, syntax);
             nodes.Add(node);
+            ConnectEdges(incomingEdges, node.Id);
+            return node.Id;
+        }
+
+        void ConnectEdges(List<OpenEdge> incomingEdges, int targetId)
+        {
             foreach (var edge in incomingEdges)
             {
-                edges.Add(new ControlFlowEdge(edge.FromId, node.Id, edge.Kind));
+                edges.Add(new ControlFlowEdge(edge.FromId, targetId, edge.Kind));
             }
-
-            return node.Id;
         }
     }
 
