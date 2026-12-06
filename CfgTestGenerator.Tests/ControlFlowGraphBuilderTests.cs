@@ -255,8 +255,127 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_FollowsTheFalseBranchToTheElseIfCondition()
+    {
+        var method = ReadValidatedMethod("""
+            public static int Sign(long x)
+            {
+                if (x > 0)
+                {
+                    return 1;
+                }
+                else if (x < 0)
+                {
+                    return -1;
+                }
+
+                return 0;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 6, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(4, 6, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var firstIf = Assert.IsType<IfStatementSyntax>(method.Body!.Statements[0]);
+        var secondIf = Assert.IsType<IfStatementSyntax>(firstIf.Else?.Statement);
+        Assert.Same(firstIf.Condition, graph.Nodes[1].Syntax);
+        Assert.Same(secondIf.Condition, graph.Nodes[3].Syntax);
+    }
+
+    [Fact]
+    public void Build_SkipsTheRightOperandOfAndWhenTheLeftOperandIsFalse()
+    {
+        var method = ReadValidatedMethod("""
+            public static bool AreBothPositive(double x, double y)
+            {
+                if (x > 0 && y > 0)
+                {
+                    return true;
+                }
+
+                return false;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                ControlFlowNodeKind.Entry,
+                ControlFlowNodeKind.Condition,
+                ControlFlowNodeKind.Condition,
+                ControlFlowNodeKind.Return,
+                ControlFlowNodeKind.Return,
+                ControlFlowNodeKind.Exit
+            },
+            graph.Nodes.Select(node => node.Kind));
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var ifStatement = Assert.IsType<IfStatementSyntax>(method.Body!.Statements[0]);
+        var condition = Assert.IsType<BinaryExpressionSyntax>(ifStatement.Condition);
+        Assert.Same(condition.Left, graph.Nodes[1].Syntax);
+        Assert.Same(condition.Right, graph.Nodes[2].Syntax);
+    }
+
     [Theory]
-    [InlineData("static int Compute(bool x, bool y) { if (x && y) return 1; return 0; }")]
+    [InlineData("(a && b) && c")]
+    [InlineData("a && (b && c)")]
+    public void Build_RoutesEachFalseOperandOfAndToElse(string condition)
+    {
+        var method = ReadValidatedMethod($$"""
+            static int Score(bool a, bool b, bool c)
+            {
+                if ({{condition}}) return 1;
+                else return 0;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 6, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Theory]
+    [InlineData("static int Compute(bool x, bool y) { if (x || y) return 1; return 0; }")]
+    [InlineData("static int Compute(bool x, bool y) { if (x && (x || y)) return 1; return 0; }")]
+    [InlineData("static int Compute(bool x, bool y) { if (!(x && y)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x || y; }")]
     [InlineData("static int Compute(int x) => x + 1;")]

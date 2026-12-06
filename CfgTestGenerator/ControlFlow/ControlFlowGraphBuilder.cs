@@ -65,61 +65,53 @@ internal static class ControlFlowGraphBuilder
                 return incomingEdges;
             }
 
-            var ifStatement = statement as IfStatementSyntax;
-            var nodeKind = ControlFlowNodeKind.Statement;
-            SyntaxNode nodeSyntax = statement;
-            if (ifStatement is not null)
+            if (statement is not IfStatementSyntax ifStatement)
             {
-                nodeKind = ControlFlowNodeKind.Condition;
-                nodeSyntax = ifStatement.Condition;
-            }
-            else if (statement is ReturnStatementSyntax)
-            {
-                nodeKind = ControlFlowNodeKind.Return;
-            }
-            else if (statement is not LocalDeclarationStatementSyntax && statement is not ExpressionStatementSyntax)
-            {
-                return new GraphBuildError($"Unsupported statement for CFG construction: {statement.Kind()}.");
-            }
-
-            foreach (var part in nodeSyntax.DescendantNodesAndSelf())
-            {
-                if (part.IsKind(SyntaxKind.LogicalAndExpression) || part.IsKind(SyntaxKind.LogicalOrExpression))
+                if (statement is not ReturnStatementSyntax &&
+                    statement is not LocalDeclarationStatementSyntax &&
+                    statement is not ExpressionStatementSyntax)
                 {
-                    return new GraphBuildError("The CFG builder does not yet support short-circuit expressions.");
+                    return new GraphBuildError($"Unsupported statement for CFG construction: {statement.Kind()}.");
                 }
+
+                if (ContainsShortCircuit(statement))
+                {
+                    return new GraphBuildError("Unsupported short-circuit expression in a statement.");
+                }
+
+                if (statement is ReturnStatementSyntax)
+                {
+                    var returnId = AddNode(ControlFlowNodeKind.Return, statement, incomingEdges);
+                    edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
+                    return new List<OpenEdge>();
+                }
+
+                var statementId = AddNode(ControlFlowNodeKind.Statement, statement, incomingEdges);
+                return new List<OpenEdge> { new(statementId, ControlFlowEdgeKind.Next) };
             }
 
-            var nodeId = AddNode(nodeKind, nodeSyntax, incomingEdges);
-            if (nodeKind == ControlFlowNodeKind.Return)
+            var conditionResult = BuildCondition(ifStatement.Condition, incomingEdges);
+            if (conditionResult is Result<ConditionBranches>.Failure conditionFailure)
             {
-                edgesToExit.Add(new OpenEdge(nodeId, ControlFlowEdgeKind.Return));
-                return new List<OpenEdge>();
+                return conditionFailure.Error;
             }
 
-            if (ifStatement is null)
-            {
-                return new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.Next) };
-            }
-
-            var trueEdges = new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.True) };
-            var trueResult = BuildStatement(ifStatement.Statement, trueEdges);
+            var branches = (ConditionBranches)conditionResult;
+            var trueResult = BuildStatement(ifStatement.Statement, branches.TrueEdges);
             if (trueResult is Result<List<OpenEdge>>.Failure)
             {
                 return trueResult;
             }
 
             var edgesAfterIf = new List<OpenEdge>((List<OpenEdge>)trueResult);
-            var falseEdge = new OpenEdge(nodeId, ControlFlowEdgeKind.False);
             var elseStatement = ifStatement.Else?.Statement;
             if (elseStatement is null)
             {
-                edgesAfterIf.Add(falseEdge);
+                edgesAfterIf.AddRange(branches.FalseEdges);
                 return edgesAfterIf;
             }
 
-            var falseEdges = new List<OpenEdge> { falseEdge };
-            var falseResult = BuildStatement(elseStatement, falseEdges);
+            var falseResult = BuildStatement(elseStatement, branches.FalseEdges);
             if (falseResult is Result<List<OpenEdge>>.Failure)
             {
                 return falseResult;
@@ -127,6 +119,45 @@ internal static class ControlFlowGraphBuilder
 
             edgesAfterIf.AddRange((List<OpenEdge>)falseResult);
             return edgesAfterIf;
+        }
+
+        Result<ConditionBranches> BuildCondition(ExpressionSyntax condition, List<OpenEdge> incomingEdges)
+        {
+            var unwrappedCondition = condition;
+            while (unwrappedCondition is ParenthesizedExpressionSyntax parenthesized)
+            {
+                unwrappedCondition = parenthesized.Expression;
+            }
+
+            if (unwrappedCondition is BinaryExpressionSyntax binary && binary.IsKind(SyntaxKind.LogicalAndExpression))
+            {
+                var leftResult = BuildCondition(binary.Left, incomingEdges);
+                if (leftResult is Result<ConditionBranches>.Failure)
+                {
+                    return leftResult;
+                }
+
+                var left = (ConditionBranches)leftResult;
+                var rightResult = BuildCondition(binary.Right, left.TrueEdges);
+                if (rightResult is Result<ConditionBranches>.Failure)
+                {
+                    return rightResult;
+                }
+
+                var right = (ConditionBranches)rightResult;
+                left.FalseEdges.AddRange(right.FalseEdges);
+                return new ConditionBranches(right.TrueEdges, left.FalseEdges);
+            }
+
+            if (ContainsShortCircuit(condition))
+            {
+                return new GraphBuildError("Unsupported short-circuit expression in an if condition.");
+            }
+
+            var nodeId = AddNode(ControlFlowNodeKind.Condition, condition, incomingEdges);
+            var trueEdges = new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.True) };
+            var falseEdges = new List<OpenEdge> { new(nodeId, ControlFlowEdgeKind.False) };
+            return new ConditionBranches(trueEdges, falseEdges);
         }
 
         int AddNode(ControlFlowNodeKind kind, SyntaxNode? syntax, List<OpenEdge> incomingEdges)
@@ -142,5 +173,19 @@ internal static class ControlFlowGraphBuilder
         }
     }
 
+    private static bool ContainsShortCircuit(SyntaxNode syntax)
+    {
+        foreach (var part in syntax.DescendantNodesAndSelf())
+        {
+            if (part.IsKind(SyntaxKind.LogicalAndExpression) || part.IsKind(SyntaxKind.LogicalOrExpression))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private sealed record OpenEdge(int FromId, ControlFlowEdgeKind Kind);
+    private sealed record ConditionBranches(List<OpenEdge> TrueEdges, List<OpenEdge> FalseEdges);
 }
