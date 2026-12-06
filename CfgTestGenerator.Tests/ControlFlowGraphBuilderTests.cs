@@ -976,6 +976,64 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_RoutesTheThrowAndReturnFromDivideToTheSameExit()
+    {
+        var method = ReadValidatedMethod("""
+            public static int Divide(int dividend, int divisor)
+            {
+                if (divisor == 0)
+                {
+                    throw new System.ArgumentException("The divisor must be nonzero.");
+                }
+
+                return dividend / divisor;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(ControlFlowNodeKind.Throw, graph.Nodes[2].Kind);
+        Assert.Equal(ControlFlowNodeKind.Exit, graph.Nodes[4].Kind);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.Throw),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var guard = Assert.IsType<IfStatementSyntax>(method.Body!.Statements[0]);
+        var throwStatement = Assert.Single(Assert.IsType<BlockSyntax>(guard.Statement).Statements);
+        Assert.Same(throwStatement, graph.Nodes[2].Syntax);
+    }
+
+    [Fact]
+    public void Build_SkipsUnreachableStatementsAfterAnUnconditionalThrow()
+    {
+        var method = ReadValidatedMethod("""
+            static int Fail(int value)
+            {
+                throw new System.InvalidOperationException();
+                value++;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[] { ControlFlowNodeKind.Entry, ControlFlowNodeKind.Throw, ControlFlowNodeKind.Exit },
+            graph.Nodes.Select(node => node.Kind));
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Throw)
+            },
+            graph.Edges);
+    }
+
     [Theory]
     [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]

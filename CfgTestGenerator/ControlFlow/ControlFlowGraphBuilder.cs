@@ -148,6 +148,7 @@ internal static class ControlFlowGraphBuilder
             if (statement is not IfStatementSyntax ifStatement)
             {
                 if (statement is not ReturnStatementSyntax &&
+                    statement is not ThrowStatementSyntax &&
                     statement is not LocalDeclarationStatementSyntax &&
                     statement is not ExpressionStatementSyntax)
                 {
@@ -271,6 +272,13 @@ internal static class ControlFlowGraphBuilder
             {
                 var returnId = AddNode(ControlFlowNodeKind.Return, syntax, incomingEdges);
                 edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
+                return new List<OpenEdge>();
+            }
+
+            if (syntax is ThrowStatementSyntax)
+            {
+                var throwId = AddNode(ControlFlowNodeKind.Throw, syntax, incomingEdges);
+                edgesToExit.Add(new OpenEdge(throwId, ControlFlowEdgeKind.Throw));
                 return new List<OpenEdge>();
             }
 
