@@ -4,6 +4,7 @@ using CfgTestGenerator.Cli;
 using CfgTestGenerator.Common;
 using CfgTestGenerator.ControlFlow;
 using CfgTestGenerator.Coverage;
+using CfgTestGenerator.Generation;
 using CfgTestGenerator.Tracing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -15,14 +16,15 @@ internal static class Program
     private static int Main(string[] args)
     {
         var selectAutomatically = args.Length > 1 && args[1] == "--auto";
-        if (args.Length == 0 || (selectAutomatically && args.Length != 2))
+        var exportTests = args.Length > 1 && args[1] == "--xunit";
+        if (args.Length == 0 || (selectAutomatically && args.Length != 2) || (exportTests && args.Length != 3))
         {
-            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | int-argument ...]");
+            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | --xunit <output-directory> | int-argument ...]");
             return 1;
         }
 
         var arguments = new List<int>();
-        if (!selectAutomatically)
+        if (!selectAutomatically && !exportTests)
         {
             for (var index = 1; index < args.Length; index++)
             {
@@ -70,9 +72,10 @@ internal static class Program
         var model = (SemanticModel)analysisResult;
         Console.WriteLine($"Validated method: {MethodSelection.Describe(selectedMethod)}");
         Console.WriteLine($"CFG contains {graph.Nodes.Count} nodes and {graph.Edges.Count} edges.");
-        if (selectAutomatically)
+        if (selectAutomatically || exportTests)
         {
-            return SelectArguments(selectedMethod, model, graph);
+            var outputDirectory = exportTests ? args[2] : null;
+            return SelectArguments(selectedMethod, model, graph, outputDirectory);
         }
 
         if (arguments.Count == 0)
@@ -83,7 +86,11 @@ internal static class Program
         return TraceArguments(selectedMethod, model, graph, arguments);
     }
 
-    private static int SelectArguments(MethodDeclarationSyntax method, SemanticModel model, ControlFlowGraph graph)
+    private static int SelectArguments(
+        MethodDeclarationSyntax method,
+        SemanticModel model,
+        ControlFlowGraph graph,
+        string? outputDirectory)
     {
         var result = CoverageInputSelector.Select(method, model, graph);
         if (result is Result<List<TracedInput>>.Failure failure)
@@ -99,6 +106,18 @@ internal static class Program
         }
 
         PrintCoverage(graph, inputs.Select(input => input.Trace));
+        if (outputDirectory is not null)
+        {
+            var exportResult = XunitProjectExporter.Export(method, model, inputs, outputDirectory);
+            if (exportResult is Result<string>.Failure exportFailure)
+            {
+                Console.Error.WriteLine(exportFailure.Error.Message);
+                return 1;
+            }
+
+            Console.WriteLine($"xUnit project = {(string)exportResult}");
+        }
+
         return 0;
     }
 
