@@ -129,7 +129,7 @@ internal static class ControlFlowGraphBuilder
                 unwrappedCondition = parenthesized.Expression;
             }
 
-            if (unwrappedCondition is BinaryExpressionSyntax binary && binary.IsKind(SyntaxKind.LogicalAndExpression))
+            if (unwrappedCondition is BinaryExpressionSyntax binary && IsShortCircuitExpression(binary))
             {
                 var leftResult = BuildCondition(binary.Left, incomingEdges);
                 if (leftResult is Result<ConditionBranches>.Failure)
@@ -138,15 +138,28 @@ internal static class ControlFlowGraphBuilder
                 }
 
                 var left = (ConditionBranches)leftResult;
-                var rightResult = BuildCondition(binary.Right, left.TrueEdges);
+                var isAnd = binary.IsKind(SyntaxKind.LogicalAndExpression);
+                var edgesToRight = left.FalseEdges;
+                if (isAnd)
+                {
+                    edgesToRight = left.TrueEdges;
+                }
+
+                var rightResult = BuildCondition(binary.Right, edgesToRight);
                 if (rightResult is Result<ConditionBranches>.Failure)
                 {
                     return rightResult;
                 }
 
                 var right = (ConditionBranches)rightResult;
-                left.FalseEdges.AddRange(right.FalseEdges);
-                return new ConditionBranches(right.TrueEdges, left.FalseEdges);
+                if (isAnd)
+                {
+                    left.FalseEdges.AddRange(right.FalseEdges);
+                    return new ConditionBranches(right.TrueEdges, left.FalseEdges);
+                }
+
+                left.TrueEdges.AddRange(right.TrueEdges);
+                return new ConditionBranches(left.TrueEdges, right.FalseEdges);
             }
 
             if (ContainsShortCircuit(condition))
@@ -177,13 +190,18 @@ internal static class ControlFlowGraphBuilder
     {
         foreach (var part in syntax.DescendantNodesAndSelf())
         {
-            if (part.IsKind(SyntaxKind.LogicalAndExpression) || part.IsKind(SyntaxKind.LogicalOrExpression))
+            if (IsShortCircuitExpression(part))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsShortCircuitExpression(SyntaxNode syntax)
+    {
+        return syntax.IsKind(SyntaxKind.LogicalAndExpression) || syntax.IsKind(SyntaxKind.LogicalOrExpression);
     }
 
     private sealed record OpenEdge(int FromId, ControlFlowEdgeKind Kind);

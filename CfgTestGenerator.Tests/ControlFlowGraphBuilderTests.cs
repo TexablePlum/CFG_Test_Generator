@@ -372,9 +372,83 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_SkipsTheRightOperandOfOrWhenTheLeftOperandIsTrue()
+    {
+        var method = ReadValidatedMethod("static int Score(bool a, bool b) { if (a || b) return 1; return 0; }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_RoutesBothTrueOutcomesOfParenthesizedOrToTheNextOperand()
+    {
+        var method = ReadValidatedMethod("""
+            static int Score(bool a, bool b, bool c)
+            {
+                if ((a || b) && c) return 1;
+                else return 0;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(1, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 6, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_RespectsAndPrecedenceInsideOr()
+    {
+        var method = ReadValidatedMethod("""
+            static int Score(bool a, bool b, bool c)
+            {
+                if (a || b && c) return 1;
+                else return 0;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(1, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 6, ControlFlowEdgeKind.Return),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
     [Theory]
-    [InlineData("static int Compute(bool x, bool y) { if (x || y) return 1; return 0; }")]
-    [InlineData("static int Compute(bool x, bool y) { if (x && (x || y)) return 1; return 0; }")]
     [InlineData("static int Compute(bool x, bool y) { if (!(x && y)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x || y; }")]
