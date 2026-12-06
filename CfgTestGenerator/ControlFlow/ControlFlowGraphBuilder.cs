@@ -31,7 +31,10 @@ internal static class ControlFlowGraphBuilder
         AddNode(ControlFlowNodeKind.Exit, null, edgesToExit);
         return new ControlFlowGraph(nodes.AsReadOnly(), edges.AsReadOnly());
 
-        Result<List<OpenEdge>> BuildStatement(StatementSyntax statement, List<OpenEdge> incomingEdges)
+        Result<List<OpenEdge>> BuildStatement(
+            StatementSyntax statement,
+            List<OpenEdge> incomingEdges,
+            LoopJumps? currentLoop = null)
         {
             if (statement is BlockSyntax block)
             {
@@ -43,7 +46,7 @@ internal static class ControlFlowGraphBuilder
                         break;
                     }
 
-                    var childResult = BuildStatement(childStatement, openEdges);
+                    var childResult = BuildStatement(childStatement, openEdges, currentLoop);
                     if (childResult is Result<List<OpenEdge>>.Failure)
                     {
                         return childResult;
@@ -71,14 +74,40 @@ internal static class ControlFlowGraphBuilder
                 }
 
                 var loopBranches = (ConditionBranches)loopConditionResult;
-                var loopBodyResult = BuildStatement(whileStatement.Statement, loopBranches.TrueEdges);
+                var loopJumps = new LoopJumps();
+                var loopBodyResult = BuildStatement(whileStatement.Statement, loopBranches.TrueEdges, loopJumps);
                 if (loopBodyResult is Result<List<OpenEdge>>.Failure)
                 {
                     return loopBodyResult;
                 }
 
                 ConnectEdges((List<OpenEdge>)loopBodyResult, conditionStartId);
-                return loopBranches.FalseEdges;
+                ConnectEdges(loopJumps.ContinueEdges, conditionStartId);
+
+                var edgesAfterLoop = loopBranches.FalseEdges;
+                edgesAfterLoop.AddRange(loopJumps.BreakEdges);
+                return edgesAfterLoop;
+            }
+
+            if (statement is BreakStatementSyntax || statement is ContinueStatementSyntax)
+            {
+                if (currentLoop is null)
+                {
+                    return new GraphBuildError($"{statement.Kind()} requires an enclosing loop.");
+                }
+
+                if (statement is BreakStatementSyntax)
+                {
+                    var breakId = AddNode(ControlFlowNodeKind.Break, statement, incomingEdges);
+                    currentLoop.BreakEdges.Add(new OpenEdge(breakId, ControlFlowEdgeKind.Break));
+                }
+                else
+                {
+                    var continueId = AddNode(ControlFlowNodeKind.Continue, statement, incomingEdges);
+                    currentLoop.ContinueEdges.Add(new OpenEdge(continueId, ControlFlowEdgeKind.Continue));
+                }
+
+                return new List<OpenEdge>();
             }
 
             if (statement is not IfStatementSyntax ifStatement)
@@ -113,7 +142,7 @@ internal static class ControlFlowGraphBuilder
             }
 
             var branches = (ConditionBranches)conditionResult;
-            var trueResult = BuildStatement(ifStatement.Statement, branches.TrueEdges);
+            var trueResult = BuildStatement(ifStatement.Statement, branches.TrueEdges, currentLoop);
             if (trueResult is Result<List<OpenEdge>>.Failure)
             {
                 return trueResult;
@@ -127,7 +156,7 @@ internal static class ControlFlowGraphBuilder
                 return edgesAfterIf;
             }
 
-            var falseResult = BuildStatement(elseStatement, branches.FalseEdges);
+            var falseResult = BuildStatement(elseStatement, branches.FalseEdges, currentLoop);
             if (falseResult is Result<List<OpenEdge>>.Failure)
             {
                 return falseResult;
@@ -241,4 +270,10 @@ internal static class ControlFlowGraphBuilder
 
     private sealed record OpenEdge(int FromId, ControlFlowEdgeKind Kind);
     private sealed record ConditionBranches(List<OpenEdge> TrueEdges, List<OpenEdge> FalseEdges);
+
+    private sealed class LoopJumps
+    {
+        public List<OpenEdge> BreakEdges { get; } = new();
+        public List<OpenEdge> ContinueEdges { get; } = new();
+    }
 }

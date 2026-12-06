@@ -16,7 +16,9 @@ internal enum ControlFlowNodeKind
     Statement,
     Condition,
     Return,
-    Exit
+    Exit,
+    Break,
+    Continue
 }
 
 internal enum ControlFlowEdgeKind
@@ -24,5 +26,7 @@ internal enum ControlFlowEdgeKind
     Next,
     True,
     False,
-    Return
+    Return,
+    Break,
+    Continue
 }
