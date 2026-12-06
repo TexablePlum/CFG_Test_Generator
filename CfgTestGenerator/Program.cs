@@ -14,18 +14,45 @@ namespace CfgTestGenerator;
 
 internal static class Program
 {
+    private static readonly ITestProjectFormat[] TestFormats = { new XunitProjectFormat() };
+
     private static int Main(string[] args)
     {
-        var selectAutomatically = args.Length > 1 && args[1] == "--auto";
-        var exportTests = args.Length > 1 && args[1] == "--xunit";
-        if (args.Length == 0 || (selectAutomatically && args.Length != 2) || (exportTests && args.Length != 3))
+        var option = args.Length > 1 ? args[1] : null;
+        var validArguments = option switch
         {
-            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | --xunit <output-directory> | int-argument ...]");
+            "--auto" => args.Length == 2,
+            "--xunit" => args.Length == 3,
+            "--export" => args.Length == 4,
+            _ => args.Length > 0
+        };
+        if (!validArguments)
+        {
+            Console.Error.WriteLine("Usage: CfgTestGenerator <source.cs> [--auto | int-argument ...]");
+            Console.Error.WriteLine("       CfgTestGenerator <source.cs> --export <framework> <output-directory>");
+            Console.Error.WriteLine("       CfgTestGenerator <source.cs> --xunit <output-directory>");
             return 1;
         }
 
+        ExportRequest? export = null;
+        if (option is "--xunit" or "--export")
+        {
+            var framework = option == "--xunit" ? "xUnit" : args[2];
+            var format = TestFormats.FirstOrDefault(candidate =>
+                string.Equals(candidate.Name, framework, StringComparison.OrdinalIgnoreCase));
+            if (format is null)
+            {
+                var availableFormats = string.Join(", ", TestFormats.Select(candidate => candidate.Name));
+                Console.Error.WriteLine($"Unsupported test framework '{framework}'. Available formats: {availableFormats}.");
+                return 1;
+            }
+
+            export = new ExportRequest(format, args[^1]);
+        }
+
+        var selectAutomatically = option == "--auto" || export is not null;
         var arguments = new List<int>();
-        if (!selectAutomatically && !exportTests)
+        if (!selectAutomatically)
         {
             for (var index = 1; index < args.Length; index++)
             {
@@ -74,10 +101,9 @@ internal static class Program
         Console.WriteLine($"Validated method: {MethodSelection.Describe(selectedMethod)}");
         Console.WriteLine($"CFG contains {graph.Nodes.Count} nodes and {graph.Edges.Count} edges.");
         Console.WriteLine($"McCabe complexity = {CyclomaticComplexity.Measure(graph)}");
-        if (selectAutomatically || exportTests)
+        if (selectAutomatically)
         {
-            var outputDirectory = exportTests ? args[2] : null;
-            return SelectArguments(selectedMethod, model, graph, outputDirectory);
+            return SelectArguments(selectedMethod, model, graph, export);
         }
 
         if (arguments.Count == 0)
@@ -92,7 +118,7 @@ internal static class Program
         MethodDeclarationSyntax method,
         SemanticModel model,
         ControlFlowGraph graph,
-        string? outputDirectory)
+        ExportRequest? export)
     {
         var result = CoverageInputSelector.Select(method, model, graph);
         if (result is Result<List<TracedInput>>.Failure failure)
@@ -108,16 +134,23 @@ internal static class Program
         }
 
         PrintCoverage(graph, inputs.Select(input => input.Trace).ToArray());
-        if (outputDirectory is not null)
+        if (export is not null)
         {
-            var exportResult = XunitProjectExporter.Export(method, model, inputs, outputDirectory);
+            var suiteResult = TestSuiteBuilder.Build(method, model, inputs);
+            if (suiteResult is Result<TestSuite>.Failure suiteFailure)
+            {
+                Console.Error.WriteLine(suiteFailure.Error.Message);
+                return 1;
+            }
+
+            var exportResult = TestProjectExporter.Export(export.Format, (TestSuite)suiteResult, export.OutputDirectory);
             if (exportResult is Result<string>.Failure exportFailure)
             {
                 Console.Error.WriteLine(exportFailure.Error.Message);
                 return 1;
             }
 
-            Console.WriteLine($"xUnit project = {(string)exportResult}");
+            Console.WriteLine($"{export.Format.Name} project = {(string)exportResult}");
         }
 
         return 0;
@@ -166,4 +199,6 @@ internal static class Program
         Console.WriteLine($"Test cases = {traces.Count}");
         Console.WriteLine($"Edge coverage = {coverage.CoveredEdges}/{coverage.TotalEdges}");
     }
+
+    private sealed record ExportRequest(ITestProjectFormat Format, string OutputDirectory);
 }

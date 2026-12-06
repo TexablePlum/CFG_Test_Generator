@@ -69,7 +69,7 @@ public sealed class XunitProjectExporterTests
             var result = Export(sourcePath, directory.FullName);
 
             var failure = Assert.IsType<Result<string>.Failure>(result);
-            Assert.IsType<XunitExportError>(failure.Error);
+            Assert.IsType<TestExportError>(failure.Error);
             Assert.Equal("Existing contents", File.ReadAllText(testsPath));
         }
         finally
@@ -85,7 +85,8 @@ public sealed class XunitProjectExporterTests
         var model = (SemanticModel)MethodAnalyzer.AnalyzeWithModel(method);
         var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
         var inputs = (List<TracedInput>)CoverageInputSelector.Select(method, model, graph);
+        var suite = (TestSuite)TestSuiteBuilder.Build(method, model, inputs);
 
-        return XunitProjectExporter.Export(method, model, inputs, destination);
+        return TestProjectExporter.Export(new XunitProjectFormat(), suite, destination);
     }
 }
