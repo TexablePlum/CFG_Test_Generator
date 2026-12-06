@@ -18,7 +18,8 @@ internal enum ControlFlowNodeKind
     Return,
     Exit,
     Break,
-    Continue
+    Continue,
+    LoopHeader
 }
 
 internal enum ControlFlowEdgeKind

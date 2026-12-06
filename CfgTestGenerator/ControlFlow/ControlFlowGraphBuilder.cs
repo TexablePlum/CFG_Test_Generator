@@ -65,28 +65,31 @@ internal static class ControlFlowGraphBuilder
 
             if (statement is WhileStatementSyntax whileStatement)
             {
-                // The next node starts the condition, even when it has multiple operands.
-                var conditionStartId = nodes.Count;
-                var loopConditionResult = BuildCondition(whileStatement.Condition, incomingEdges);
-                if (loopConditionResult is Result<ConditionBranches>.Failure loopConditionFailure)
+                return BuildPreTestLoop(whileStatement.Statement, whileStatement.Condition, incomingEdges);
+            }
+
+            if (statement is ForStatementSyntax forStatement)
+            {
+                Result<List<OpenEdge>> initializerResult;
+                if (forStatement.Declaration is not null)
                 {
-                    return loopConditionFailure.Error;
+                    initializerResult = BuildSimpleStatement(forStatement.Declaration, incomingEdges);
+                }
+                else
+                {
+                    initializerResult = BuildHeaderExpressions(forStatement.Initializers, incomingEdges);
                 }
 
-                var loopBranches = (ConditionBranches)loopConditionResult;
-                var loopJumps = new LoopJumps();
-                var loopBodyResult = BuildStatement(whileStatement.Statement, loopBranches.TrueEdges, loopJumps);
-                if (loopBodyResult is Result<List<OpenEdge>>.Failure)
+                if (initializerResult is Result<List<OpenEdge>>.Failure)
                 {
-                    return loopBodyResult;
+                    return initializerResult;
                 }
 
-                ConnectEdges((List<OpenEdge>)loopBodyResult, conditionStartId);
-                ConnectEdges(loopJumps.ContinueEdges, conditionStartId);
-
-                var edgesAfterLoop = loopBranches.FalseEdges;
-                edgesAfterLoop.AddRange(loopJumps.BreakEdges);
-                return edgesAfterLoop;
+                return BuildPreTestLoop(
+                    forStatement.Statement,
+                    forStatement.Condition,
+                    (List<OpenEdge>)initializerResult,
+                    forStatement.Incrementors);
             }
 
             if (statement is DoStatementSyntax doStatement)
@@ -151,20 +154,7 @@ internal static class ControlFlowGraphBuilder
                     return new GraphBuildError($"Unsupported statement for CFG construction: {statement.Kind()}.");
                 }
 
-                if (ContainsShortCircuit(statement))
-                {
-                    return new GraphBuildError("Unsupported short-circuit expression in a statement.");
-                }
-
-                if (statement is ReturnStatementSyntax)
-                {
-                    var returnId = AddNode(ControlFlowNodeKind.Return, statement, incomingEdges);
-                    edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
-                    return new List<OpenEdge>();
-                }
-
-                var statementId = AddNode(ControlFlowNodeKind.Statement, statement, incomingEdges);
-                return new List<OpenEdge> { new(statementId, ControlFlowEdgeKind.Next) };
+                return BuildSimpleStatement(statement, incomingEdges);
             }
 
             var conditionResult = BuildCondition(ifStatement.Condition, incomingEdges);
@@ -196,6 +186,96 @@ internal static class ControlFlowGraphBuilder
 
             edgesAfterIf.AddRange((List<OpenEdge>)falseResult);
             return edgesAfterIf;
+        }
+
+        Result<List<OpenEdge>> BuildPreTestLoop(
+            StatementSyntax loopBody,
+            ExpressionSyntax? condition,
+            List<OpenEdge> incomingEdges,
+            SeparatedSyntaxList<ExpressionSyntax> incrementors = default)
+        {
+            // Start the next iteration at the first operand or the unconditional loop header.
+            var loopStartId = nodes.Count;
+            List<OpenEdge> edgesToBody;
+            List<OpenEdge> edgesAfterLoop;
+            if (condition is null)
+            {
+                var headerId = AddNode(ControlFlowNodeKind.LoopHeader, null, incomingEdges);
+                edgesToBody = new List<OpenEdge> { new(headerId, ControlFlowEdgeKind.Next) };
+                edgesAfterLoop = new List<OpenEdge>();
+            }
+            else
+            {
+                var conditionResult = BuildCondition(condition, incomingEdges);
+                if (conditionResult is Result<ConditionBranches>.Failure conditionFailure)
+                {
+                    return conditionFailure.Error;
+                }
+
+                var branches = (ConditionBranches)conditionResult;
+                edgesToBody = branches.TrueEdges;
+                edgesAfterLoop = branches.FalseEdges;
+            }
+
+            var loopJumps = new LoopJumps();
+            var loopBodyResult = BuildStatement(loopBody, edgesToBody, loopJumps);
+            if (loopBodyResult is Result<List<OpenEdge>>.Failure)
+            {
+                return loopBodyResult;
+            }
+
+            var edgesToNextIteration = (List<OpenEdge>)loopBodyResult;
+            edgesToNextIteration.AddRange(loopJumps.ContinueEdges);
+            if (edgesToNextIteration.Count > 0)
+            {
+                var incrementResult = BuildHeaderExpressions(incrementors, edgesToNextIteration);
+                if (incrementResult is Result<List<OpenEdge>>.Failure)
+                {
+                    return incrementResult;
+                }
+
+                ConnectEdges((List<OpenEdge>)incrementResult, loopStartId);
+            }
+
+            edgesAfterLoop.AddRange(loopJumps.BreakEdges);
+            return edgesAfterLoop;
+        }
+
+        Result<List<OpenEdge>> BuildHeaderExpressions(
+            SeparatedSyntaxList<ExpressionSyntax> expressions,
+            List<OpenEdge> incomingEdges)
+        {
+            var openEdges = incomingEdges;
+            foreach (var expression in expressions)
+            {
+                var expressionResult = BuildSimpleStatement(expression, openEdges);
+                if (expressionResult is Result<List<OpenEdge>>.Failure)
+                {
+                    return expressionResult;
+                }
+
+                openEdges = (List<OpenEdge>)expressionResult;
+            }
+
+            return openEdges;
+        }
+
+        Result<List<OpenEdge>> BuildSimpleStatement(SyntaxNode syntax, List<OpenEdge> incomingEdges)
+        {
+            if (ContainsShortCircuit(syntax))
+            {
+                return new GraphBuildError("Unsupported short-circuit expression in a statement.");
+            }
+
+            if (syntax is ReturnStatementSyntax)
+            {
+                var returnId = AddNode(ControlFlowNodeKind.Return, syntax, incomingEdges);
+                edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
+                return new List<OpenEdge>();
+            }
+
+            var statementId = AddNode(ControlFlowNodeKind.Statement, syntax, incomingEdges);
+            return new List<OpenEdge> { new(statementId, ControlFlowEdgeKind.Next) };
         }
 
         Result<ConditionBranches> BuildCondition(ExpressionSyntax condition, List<OpenEdge> incomingEdges)

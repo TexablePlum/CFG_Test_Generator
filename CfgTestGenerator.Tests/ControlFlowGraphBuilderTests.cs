@@ -838,6 +838,144 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_RoutesForContinueThroughTheIncrementAndBreakAfterTheLoop()
+    {
+        var method = ReadValidatedMethod("""
+            static int Sum(int limit)
+            {
+                int total = 0;
+                for (int i = 0; i < limit; i++)
+                {
+                    if (i == 1) continue;
+                    if (i == 3) break;
+                    total += i;
+                }
+
+                return total;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(4, 6, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(6, 7, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(6, 8, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(8, 9, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(5, 9, ControlFlowEdgeKind.Continue),
+                new ControlFlowEdge(9, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 10, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(7, 10, ControlFlowEdgeKind.Break),
+                new ControlFlowEdge(10, 11, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var loop = Assert.IsType<ForStatementSyntax>(method.Body!.Statements[1]);
+        Assert.Same(loop.Declaration, graph.Nodes[2].Syntax);
+        Assert.Same(loop.Condition, graph.Nodes[3].Syntax);
+        Assert.Same(loop.Incrementors[0], graph.Nodes[9].Syntax);
+    }
+
+    [Fact]
+    public void Build_PreservesTheOrderOfForInitializersAndIncrements()
+    {
+        var method = ReadValidatedMethod("""
+            static int Sum(int left, int right, bool enabled)
+            {
+                for (left = 0, right = 10; left < right && enabled; left++, right--)
+                {
+                }
+
+                return left + right;
+            }
+            """);
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 4, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(6, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 7, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 7, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(7, 8, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+
+        var loop = Assert.IsType<ForStatementSyntax>(method.Body!.Statements[0]);
+        Assert.Same(loop.Initializers[0], graph.Nodes[1].Syntax);
+        Assert.Same(loop.Initializers[1], graph.Nodes[2].Syntax);
+        Assert.Same(loop.Incrementors[0], graph.Nodes[5].Syntax);
+        Assert.Same(loop.Incrementors[1], graph.Nodes[6].Syntax);
+    }
+
+    [Fact]
+    public void Build_RoutesForContinueToTheConditionWhenThereIsNoIncrement()
+    {
+        var method = ReadValidatedMethod("static int Count(int n) { for (; n > 0;) { n--; continue; } return n; }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(3, 1, ControlFlowEdgeKind.Continue),
+                new ControlFlowEdge(1, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 5, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_ExitsAForLoopWithoutAConditionThroughBreak()
+    {
+        var method = ReadValidatedMethod("static int Score(bool stop) { for (;;) { if (stop) break; continue; } return 0; }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(ControlFlowNodeKind.LoopHeader, graph.Nodes[1].Kind);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(2, 3, ControlFlowEdgeKind.True),
+                new ControlFlowEdge(2, 4, ControlFlowEdgeKind.False),
+                new ControlFlowEdge(4, 1, ControlFlowEdgeKind.Continue),
+                new ControlFlowEdge(3, 5, ControlFlowEdgeKind.Break),
+                new ControlFlowEdge(5, 6, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+    }
+
+    [Fact]
+    public void Build_PreservesAnEmptyForLoopWithoutACondition()
+    {
+        var method = ReadValidatedMethod("static int Spin() { for (;;) { } }");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 1, ControlFlowEdgeKind.Next)
+            },
+            graph.Edges);
+    }
+
     [Theory]
     [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
