@@ -1034,11 +1034,30 @@ public sealed class ControlFlowGraphBuilderTests
             graph.Edges);
     }
 
+    [Fact]
+    public void Build_ReturnsTheOriginalExpressionFromAnExpressionBodiedMethod()
+    {
+        var method = ReadValidatedMethod("static int Increment(int x) => x + 1;");
+
+        var graph = (ControlFlowGraph)ControlFlowGraphBuilder.Build(method);
+        Assert.Equal(
+            new[] { ControlFlowNodeKind.Entry, ControlFlowNodeKind.Return, ControlFlowNodeKind.Exit },
+            graph.Nodes.Select(node => node.Kind));
+        Assert.Equal(
+            new[]
+            {
+                new ControlFlowEdge(0, 1, ControlFlowEdgeKind.Next),
+                new ControlFlowEdge(1, 2, ControlFlowEdgeKind.Return)
+            },
+            graph.Edges);
+        Assert.Same(method.ExpressionBody!.Expression, graph.Nodes[1].Syntax);
+    }
+
     [Theory]
     [InlineData("static int Compute(bool x, bool y) { if (!((x && y) == x)) return 1; return 0; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x && y; }")]
     [InlineData("static bool Compute(bool x, bool y) { return x || y; }")]
-    [InlineData("static int Compute(int x) => x + 1;")]
+    [InlineData("static bool Compute(bool x, bool y) => x && y;")]
     public void Build_RejectsMethodsOutsideTheCurrentScope(string declaration)
     {
         var method = ReadValidatedMethod(declaration);

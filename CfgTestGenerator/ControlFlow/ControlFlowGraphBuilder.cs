@@ -9,19 +9,26 @@ internal static class ControlFlowGraphBuilder
 {
     public static Result<ControlFlowGraph> Build(MethodDeclarationSyntax method)
     {
-        var body = method.Body;
-        if (body is null)
-        {
-            return new GraphBuildError("The CFG builder currently requires a block body.");
-        }
-
         var entry = new ControlFlowNode(0, ControlFlowNodeKind.Entry);
         var nodes = new List<ControlFlowNode> { entry };
         var edges = new List<ControlFlowEdge>();
         var edgesToExit = new List<OpenEdge>();
         var entryEdges = new List<OpenEdge> { new(entry.Id, ControlFlowEdgeKind.Next) };
 
-        var bodyResult = BuildStatement(body, entryEdges);
+        Result<List<OpenEdge>> bodyResult;
+        if (method.Body is BlockSyntax body)
+        {
+            bodyResult = BuildStatement(body, entryEdges);
+        }
+        else if (method.ExpressionBody is ArrowExpressionClauseSyntax expressionBody)
+        {
+            bodyResult = BuildSimpleStatement(expressionBody, entryEdges);
+        }
+        else
+        {
+            return new GraphBuildError("The CFG builder requires a method body.");
+        }
+
         if (bodyResult is Result<List<OpenEdge>>.Failure bodyFailure)
         {
             return bodyFailure.Error;
@@ -265,12 +272,18 @@ internal static class ControlFlowGraphBuilder
         {
             if (ContainsShortCircuit(syntax))
             {
-                return new GraphBuildError("Unsupported short-circuit expression in a statement.");
+                return new GraphBuildError("Unsupported short-circuit expression when computing a value.");
             }
 
-            if (syntax is ReturnStatementSyntax)
+            if (syntax is ReturnStatementSyntax || syntax is ArrowExpressionClauseSyntax)
             {
-                var returnId = AddNode(ControlFlowNodeKind.Return, syntax, incomingEdges);
+                var returnSyntax = syntax;
+                if (syntax is ArrowExpressionClauseSyntax arrowBody)
+                {
+                    returnSyntax = arrowBody.Expression;
+                }
+
+                var returnId = AddNode(ControlFlowNodeKind.Return, returnSyntax, incomingEdges);
                 edgesToExit.Add(new OpenEdge(returnId, ControlFlowEdgeKind.Return));
                 return new List<OpenEdge>();
             }
