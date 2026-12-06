@@ -164,6 +164,21 @@ internal static class ControlFlowGraphBuilder
 
             if (ContainsShortCircuit(condition))
             {
+                if (unwrappedCondition is PrefixUnaryExpressionSyntax negation &&
+                    negation.IsKind(SyntaxKind.LogicalNotExpression))
+                {
+                    var operandResult = BuildCondition(negation.Operand, incomingEdges);
+                    if (operandResult is Result<ConditionBranches>.Failure)
+                    {
+                        return operandResult;
+                    }
+
+                    var operandBranches = (ConditionBranches)operandResult;
+                    return new ConditionBranches(
+                        TrueEdges: operandBranches.FalseEdges,
+                        FalseEdges: operandBranches.TrueEdges);
+                }
+
                 return new GraphBuildError("Unsupported short-circuit expression in an if condition.");
             }
 
