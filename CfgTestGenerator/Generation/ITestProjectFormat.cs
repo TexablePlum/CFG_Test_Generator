@@ -16,4 +16,7 @@ internal interface ITestProjectFormat
 
     /// <summary>Zwraca kod źródłowy testów dla podanego zestawu przypadków.</summary>
     string RenderTests(TestSuite suite);
+
+    /// <summary>Sprawdza, czy plik ze starszego eksportu testuje wskazaną metodę.</summary>
+    bool MatchesLegacyTests(string source, TestSuite suite) => false;
 }

@@ -23,28 +23,14 @@ internal static class MethodAnalyzer
     /// <summary>Tworzy model semantyczny i zwraca go po sprawdzeniu diagnostyki Roslyna, sygnatury i ciała metody.</summary>
     public static Result<SemanticModel> AnalyzeWithModel(MethodDeclarationSyntax method)
     {
-        var runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
-        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string platformAssemblies ||
-            string.IsNullOrEmpty(runtimeDirectory))
-        {
-            return new AnalysisError("Cannot locate the .NET runtime assemblies for source analysis.", Location.None);
-        }
-
-        var references = new List<MetadataReference>();
-        foreach (var path in platformAssemblies.Split(Path.PathSeparator))
-        {
-            if (Path.GetDirectoryName(path) == runtimeDirectory)
-            {
-                references.Add(MetadataReference.CreateFromFile(path));
-            }
-        }
-
         var syntaxTree = method.SyntaxTree;
-        var compilation = CSharpCompilation.Create(
-            "MethodAnalysis",
-            new[] { syntaxTree },
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilationResult = CreateCompilation(new[] { syntaxTree });
+        if (compilationResult is Result<CSharpCompilation>.Failure compilationFailure)
+        {
+            return compilationFailure.Error;
+        }
+
+        var compilation = (CSharpCompilation)compilationResult;
         var model = compilation.GetSemanticModel(syntaxTree);
 
         foreach (var diagnostic in model.GetDiagnostics(method.Span))
@@ -92,6 +78,29 @@ internal static class MethodAnalyzer
         }
 
         return model;
+    }
+
+    /// <summary>Tworzy kompilację źródeł C# z odwołaniami do bibliotek .NET.</summary>
+    internal static Result<CSharpCompilation> CreateCompilation(IEnumerable<SyntaxTree> syntaxTrees)
+    {
+        var runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
+        if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is not string platformAssemblies ||
+            string.IsNullOrEmpty(runtimeDirectory))
+        {
+            return new AnalysisError("Cannot locate the .NET runtime assemblies for source analysis.", Location.None);
+        }
+
+        var references = new List<MetadataReference>();
+        foreach (var path in platformAssemblies.Split(Path.PathSeparator))
+        {
+            if (Path.GetDirectoryName(path) == runtimeDirectory)
+            {
+                references.Add(MetadataReference.CreateFromFile(path));
+            }
+        }
+
+        return CSharpCompilation.Create("MethodAnalysis", syntaxTrees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
     /// <summary>Sprawdza, czy symbol reprezentuje typ <c>bool</c>, <c>int</c>, <c>long</c>, <c>float</c> lub <c>double</c>.</summary>

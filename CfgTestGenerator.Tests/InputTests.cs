@@ -67,7 +67,7 @@ public sealed class InputTests
         Assert.Empty(source.Methods);
         var result = MethodSelection.Select(source.Methods);
 
-        var failure = Assert.IsType<Result<MethodDeclarationSyntax>.Failure>(result);
+        var failure = Assert.IsType<Result<MethodDeclarationSyntax[]>.Failure>(result);
         Assert.IsType<NoMethodDeclarationsError>(failure.Error);
     }
 
@@ -78,7 +78,7 @@ public sealed class InputTests
 
         var (result, output) = SelectWithInput(source.Methods, "2");
 
-        Assert.Same(source.Methods[1], (MethodDeclarationSyntax)result);
+        Assert.Same(source.Methods[1], Assert.Single((MethodDeclarationSyntax[])result));
         Assert.Contains("1. Sample.Outer<T>.Inner.Score(int value) (line 7)", output);
         Assert.Contains("2. Sample.Outer<T>.Inner.Score(long value) (line 8)", output);
     }
@@ -94,7 +94,30 @@ public sealed class InputTests
 
         var (result, _) = SelectWithInput(source.Methods, input);
 
-        var failure = Assert.IsType<Result<MethodDeclarationSyntax>.Failure>(result);
+        var failure = Assert.IsType<Result<MethodDeclarationSyntax[]>.Failure>(result);
+        Assert.IsType<InvalidSelectionError>(failure.Error);
+    }
+
+    [Theory]
+    [InlineData("2, 1, 2", 1, 0)]
+    [InlineData("all", 0, 1)]
+    public void Select_ReturnsEachChosenMethodOnce(string input, int first, int second)
+    {
+        var source = (CSharpSourceFile)ReadSource(OverloadedMethods);
+
+        var (result, _) = SelectWithInput(source.Methods, input, allowMultiple: true);
+
+        Assert.Equal(new[] { source.Methods[first], source.Methods[second] }, (MethodDeclarationSyntax[])result);
+    }
+
+    [Fact]
+    public void Select_RejectsAnInvalidNumberInTheList()
+    {
+        var source = (CSharpSourceFile)ReadSource(OverloadedMethods);
+
+        var (result, _) = SelectWithInput(source.Methods, "2,3", allowMultiple: true);
+
+        var failure = Assert.IsType<Result<MethodDeclarationSyntax[]>.Failure>(result);
         Assert.IsType<InvalidSelectionError>(failure.Error);
     }
 
@@ -112,8 +135,8 @@ public sealed class InputTests
         }
     }
 
-    private static (Result<MethodDeclarationSyntax> Result, string Output) SelectWithInput(
-        IReadOnlyList<MethodDeclarationSyntax> methods, string input)
+    private static (Result<MethodDeclarationSyntax[]> Result, string Output) SelectWithInput(
+        IReadOnlyList<MethodDeclarationSyntax> methods, string input, bool allowMultiple = false)
     {
         var originalInput = Console.In;
         var originalOutput = Console.Out;
@@ -123,7 +146,7 @@ public sealed class InputTests
         {
             Console.SetIn(reader);
             Console.SetOut(writer);
-            var result = MethodSelection.Select(methods);
+            var result = MethodSelection.Select(methods, allowMultiple);
             return (result, writer.ToString());
         }
         finally

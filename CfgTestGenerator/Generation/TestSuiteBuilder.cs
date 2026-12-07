@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using CfgTestGenerator.Common;
 using CfgTestGenerator.Tracing;
 using Microsoft.CodeAnalysis;
@@ -33,13 +36,6 @@ internal static class TestSuiteBuilder
             return new TestExportError($"The source file must compile as a library for test export. {sourceError}");
         }
 
-        // Plik źródłowy i testy są kompilowane razem, więc klasa testowa musi mieć wolną nazwę w globalnej przestrzeni nazw.
-        var className = "CfgGeneratedRegressionTests";
-        while (model.Compilation.Assembly.GlobalNamespace.GetMembers(className).Any())
-        {
-            className += "_";
-        }
-
         var cases = inputs
             .Select(input => new RegressionTestCase(input.Arguments, input.Trace.Outcome))
             .ToArray();
@@ -47,7 +43,21 @@ internal static class TestSuiteBuilder
         var parameterTypes = symbol.Parameters
             .Select(parameter => PrimitiveTypes.RuntimeType(parameter.Type.SpecialType))
             .ToArray();
-        return new TestSuite(method.SyntaxTree.FilePath, (string)typeNameResult, symbol.MetadataName,
+        var typeName = (string)typeNameResult;
+        var parameterNames = string.Join(",", parameterTypes.Select(type => type.FullName));
+        var signature = $"{typeName}.{symbol.MetadataName}({parameterNames})";
+        var suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature)))[..12];
+        var methodName = Regex.Replace(symbol.Name, "[^a-zA-Z0-9_]", "_");
+        methodName = methodName[..Math.Min(methodName.Length, 48)];
+        var className = $"CfgTests_{methodName}_{suffix}";
+
+        // Plik źródłowy i testy są kompilowane razem, więc klasa testowa musi mieć wolną nazwę w globalnej przestrzeni nazw.
+        while (model.Compilation.Assembly.GlobalNamespace.GetMembers(className).Any())
+        {
+            className += "_";
+        }
+
+        return new TestSuite(method.SyntaxTree.FilePath, typeName, symbol.MetadataName,
             className, parameterTypes, cases);
     }
 

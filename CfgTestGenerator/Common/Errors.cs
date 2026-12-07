@@ -18,8 +18,8 @@ internal sealed record SyntaxError(IReadOnlyList<Diagnostic> Diagnostics)
 /// <summary>Brak deklaracji metod do wyboru.</summary>
 internal sealed record NoMethodDeclarationsError() : Error("The source file contains no method declarations.");
 
-/// <summary>Wybór spoza listy metod lub tekst bez poprawnego numeru.</summary>
-internal sealed record InvalidSelectionError() : Error("Select a number from the list.");
+/// <summary>Wybór metod niezgodny z listą lub trybem uruchomienia.</summary>
+internal sealed record InvalidSelectionError() : Error("Select valid method numbers from the list.");
 
 /// <summary>Błąd podczas budowy grafu przepływu sterowania.</summary>
 /// <param name="Message">Opis przyczyny przerwania budowy.</param>

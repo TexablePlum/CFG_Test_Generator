@@ -7,8 +7,9 @@ namespace CfgTestGenerator.Cli;
 /// <summary>Wyświetla deklaracje metod i obsługuje wybór z konsoli.</summary>
 internal static class MethodSelection
 {
-    /// <summary>Zwraca jedyną deklarację lub metodę wybraną z listy.</summary>
-    public static Result<MethodDeclarationSyntax> Select(IReadOnlyList<MethodDeclarationSyntax> methods)
+    /// <summary>Zwraca wybrane deklaracje, dopuszczając listę numerów lub <c>all</c> w trybie wielu metod.</summary>
+    public static Result<MethodDeclarationSyntax[]> Select(
+        IReadOnlyList<MethodDeclarationSyntax> methods, bool allowMultiple = false)
     {
         if (methods.Count == 0)
         {
@@ -17,7 +18,7 @@ internal static class MethodSelection
 
         if (methods.Count == 1)
         {
-            return methods[0];
+            return new[] { methods[0] };
         }
 
         for (var index = 0; index < methods.Count; index++)
@@ -25,14 +26,32 @@ internal static class MethodSelection
             Console.WriteLine($"{index + 1}. {Describe(methods[index])}");
         }
 
-        Console.Write("Select a method number: ");
+        Console.Write(allowMultiple
+            ? "Select method numbers separated by commas, or 'all': "
+            : "Select a method number: ");
         var input = Console.ReadLine();
-        if (!int.TryParse(input, out var number) || number < 1 || number > methods.Count)
+        if (allowMultiple && string.Equals(input?.Trim(), "all", StringComparison.OrdinalIgnoreCase))
         {
-            return new InvalidSelectionError();
+            return methods.ToArray();
         }
 
-        return methods[number - 1];
+        var choices = allowMultiple ? (input ?? "").Split(',') : new[] { input };
+        var selectedNumbers = new HashSet<int>();
+        var selectedMethods = new List<MethodDeclarationSyntax>();
+        foreach (var choice in choices)
+        {
+            if (!int.TryParse(choice, out var number) || number < 1 || number > methods.Count)
+            {
+                return new InvalidSelectionError();
+            }
+
+            if (selectedNumbers.Add(number))
+            {
+                selectedMethods.Add(methods[number - 1]);
+            }
+        }
+
+        return selectedMethods.ToArray();
     }
 
     /// <summary>Zwraca pełną nazwę metody, listę parametrów i numer wiersza w pliku źródłowym.</summary>

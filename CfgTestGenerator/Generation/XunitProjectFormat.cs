@@ -36,9 +36,7 @@ internal sealed class XunitProjectFormat : ITestProjectFormat
             cases.AppendLine($"        yield return new object?[] {{ new object[] {{ {arguments} }}, {expected} }};");
         }
 
-        var typeLiteral = SymbolDisplay.FormatLiteral(suite.TargetTypeName, quote: true);
-        var methodLiteral = SymbolDisplay.FormatLiteral(suite.TargetMethodName, quote: true);
-        var parameterTypes = string.Join(", ", suite.ParameterTypes.Select(type => $"typeof(global::{type.FullName})"));
+        var (typeLiteral, methodLiteral, parameterTypes) = FormatMethodTarget(suite);
         return $$"""
             #nullable enable
             using System;
@@ -76,6 +74,24 @@ internal sealed class XunitProjectFormat : ITestProjectFormat
                 }
             }
             """;
+    }
+
+    /// <summary>Porównuje typ, nazwę i parametry wywołania zapisanego w starszym pliku testów xUnit.</summary>
+    public bool MatchesLegacyTests(string source, TestSuite suite)
+    {
+        var (typeLiteral, methodLiteral, parameterTypes) = FormatMethodTarget(suite);
+        return source.Contains($".Assembly.GetType({typeLiteral},", StringComparison.Ordinal) &&
+            source.Contains($"types: new Type[] {{ {parameterTypes} }}", StringComparison.Ordinal) &&
+            source.Contains($"targetType.GetMethod(\n            {methodLiteral},", StringComparison.Ordinal);
+    }
+
+    /// <summary>Zapisuje nazwę typu, nazwę metody i listę typów parametrów używane w wywołaniu przez refleksję.</summary>
+    private static (string TypeLiteral, string MethodLiteral, string ParameterTypes) FormatMethodTarget(TestSuite suite)
+    {
+        var typeLiteral = SymbolDisplay.FormatLiteral(suite.TargetTypeName, quote: true);
+        var methodLiteral = SymbolDisplay.FormatLiteral(suite.TargetMethodName, quote: true);
+        var parameterTypes = string.Join(", ", suite.ParameterTypes.Select(type => $"typeof(global::{type.FullName})"));
+        return (typeLiteral, methodLiteral, parameterTypes);
     }
 
     /// <summary>Zapisuje wartość jako literał C# lub nazwę stałej dla szczególnych wartości zmiennoprzecinkowych.</summary>
