@@ -9,11 +9,19 @@ namespace CfgTestGenerator.Tracing;
 /// <summary>Oblicza wyrażenia na podstawie stanu jednego przebiegu metody.</summary>
 internal sealed class ExpressionEvaluator
 {
+    /// <summary>Źródło symboli, typów i stałych obliczonych przez Roslyn.</summary>
     private readonly SemanticModel _model;
+
+    /// <summary>Bieżące wartości parametrów i zmiennych lokalnych indeksowane symbolami.</summary>
     private readonly Dictionary<ISymbol, object> _variables = new(SymbolEqualityComparer.Default);
+
+    /// <summary>Wartości tymczasowe zapisane przez węzły grafu.</summary>
     private readonly Dictionary<int, object> _captures = new();
+
+    /// <summary>Odwołania do wartości tymczasowych używane przez aktualnie wykonywany węzeł.</summary>
     private IReadOnlyList<ControlFlowValueReference>? _inputs;
 
+    /// <summary>Ustawia początkowe wartości parametrów dla jednego przebiegu metody.</summary>
     public ExpressionEvaluator(SemanticModel model, IMethodSymbol method, IReadOnlyList<object> arguments)
     {
         _model = model;
@@ -23,12 +31,14 @@ internal sealed class ExpressionEvaluator
         }
     }
 
+    /// <summary>Oblicza wyrażenie z uwzględnieniem wartości tymczasowych przekazanych przez węzeł.</summary>
     public object Evaluate(ExpressionSyntax expression, IReadOnlyList<ControlFlowValueReference>? inputs)
     {
         _inputs = inputs;
         return Evaluate(expression);
     }
 
+    /// <summary>Wykonuje deklarację lub wyrażenie instrukcji i aktualizuje stan przebiegu.</summary>
     public void ExecuteStatement(SyntaxNode syntax, IReadOnlyList<ControlFlowValueReference>? inputs)
     {
         _inputs = inputs;
@@ -54,17 +64,20 @@ internal sealed class ExpressionEvaluator
         }
     }
 
+    /// <summary>Oblicza wyrażenie i zapisuje wynik pod wskazanym identyfikatorem wartości tymczasowej.</summary>
     public void Capture(int slot, ExpressionSyntax expression, IReadOnlyList<ControlFlowValueReference>? inputs)
     {
         _captures[slot] = Evaluate(expression, inputs);
     }
 
+    /// <summary>Pobiera zapisaną wartość lub stałą albo oblicza wyrażenie na podstawie jego składni.</summary>
     private object Evaluate(ExpressionSyntax expression)
     {
         if (_inputs is not null)
         {
             foreach (var input in _inputs)
             {
+                // Drzewo i zakres identyfikują konkretne wystąpienie wyrażenia w źródle.
                 if (input.Expression.Span == expression.Span && input.Expression.SyntaxTree == expression.SyntaxTree)
                 {
                     if (_captures.TryGetValue(input.Slot, out var savedValue))
@@ -106,6 +119,7 @@ internal sealed class ExpressionEvaluator
         };
     }
 
+    /// <summary>Oblicza operację dwuargumentową od lewej do prawej z uwzględnieniem krótkiego spięcia.</summary>
     private object EvaluateBinary(BinaryExpressionSyntax binary)
     {
         var left = Evaluate(binary.Left);
@@ -123,6 +137,7 @@ internal sealed class ExpressionEvaluator
         return ApplyBinaryOperator(binary.Kind(), left, right);
     }
 
+    /// <summary>Wykonuje przypisanie proste lub złożone i zwraca zapisaną wartość.</summary>
     private object EvaluateAssignment(AssignmentExpressionSyntax assignment)
     {
         var variable = GetVariable(assignment.Left);
@@ -137,6 +152,7 @@ internal sealed class ExpressionEvaluator
         return WriteVariable(variable, ApplyBinaryOperator(assignment.Kind(), oldValue, right));
     }
 
+    /// <summary>Oblicza operator przedrostkowy, zwracając nową wartość przy inkrementacji lub dekrementacji.</summary>
     private object EvaluatePrefix(PrefixUnaryExpressionSyntax prefix)
     {
         if (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression))
@@ -157,6 +173,7 @@ internal sealed class ExpressionEvaluator
         };
     }
 
+    /// <summary>Wykonuje inkrementację lub dekrementację przyrostkową i zwraca poprzednią wartość.</summary>
     private object EvaluatePostfix(PostfixUnaryExpressionSyntax postfix)
     {
         if (!postfix.IsKind(SyntaxKind.PostIncrementExpression) && !postfix.IsKind(SyntaxKind.PostDecrementExpression))
@@ -171,6 +188,7 @@ internal sealed class ExpressionEvaluator
         return oldValue;
     }
 
+    /// <summary>Wykonuje deklaratory zmiennych lokalnych w kolejności źródłowej.</summary>
     private void DeclareVariables(VariableDeclarationSyntax declaration)
     {
         foreach (var variable in declaration.Variables)
@@ -179,6 +197,7 @@ internal sealed class ExpressionEvaluator
         }
     }
 
+    /// <summary>Zapisuje wartość inicjalizatora albo usuwa poprzednią wartość zmiennej deklarowanej bez inicjalizatora.</summary>
     private void DeclareVariable(VariableDeclaratorSyntax variable)
     {
         var symbol = _model.GetDeclaredSymbol(variable)!;
@@ -192,6 +211,7 @@ internal sealed class ExpressionEvaluator
         }
     }
 
+    /// <summary>Odczytuje symbol zmiennej lokalnej, parametru lub odrzucenia po pominięciu zewnętrznych nawiasów.</summary>
     private ISymbol GetVariable(ExpressionSyntax expression)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -208,6 +228,7 @@ internal sealed class ExpressionEvaluator
         throw new TraceEvaluationException($"Cannot resolve a local variable or parameter: {expression}.");
     }
 
+    /// <summary>Odczytuje bieżącą wartość zmiennej według jej symbolu.</summary>
     private object ReadVariable(ISymbol variable)
     {
         if (_variables.TryGetValue(variable, out var value))
@@ -218,6 +239,7 @@ internal sealed class ExpressionEvaluator
         throw new TraceEvaluationException($"Variable '{variable.Name}' has no value.");
     }
 
+    /// <summary>Konwertuje wartość na typ symbolu, zapisuje ją dla zmiennej lub parametru i zwraca wynik konwersji.</summary>
     private object WriteVariable(ISymbol variable, object value)
     {
         var type = variable switch
@@ -236,6 +258,7 @@ internal sealed class ExpressionEvaluator
         return converted;
     }
 
+    /// <summary>Stosuje wskazany operator arytmetyczny lub porównania do wartości operandów.</summary>
     private static object ApplyBinaryOperator(SyntaxKind kind, dynamic left, dynamic right)
     {
         return kind switch
@@ -255,6 +278,7 @@ internal sealed class ExpressionEvaluator
         };
     }
 
+    /// <summary>Rzutuje wartość na obsługiwany typ prosty wskazany przez Roslyn.</summary>
     public static object ConvertValue(dynamic value, SpecialType type)
     {
         return type switch
@@ -269,4 +293,6 @@ internal sealed class ExpressionEvaluator
     }
 }
 
+/// <summary>Błąd interpretacji składni lub stanu podczas przechodzenia po grafie.</summary>
+/// <param name="message">Opis przyczyny przerwania przebiegu.</param>
 internal sealed class TraceEvaluationException(string message) : Exception(message);

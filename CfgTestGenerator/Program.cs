@@ -12,10 +12,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator;
 
+/// <summary>Obsługuje uruchomienie analizy, przebiegów i eksportu testów z wiersza poleceń.</summary>
 internal static class Program
 {
+    /// <summary>Formaty dostępne przy eksporcie projektu testowego.</summary>
     private static readonly ITestProjectFormat[] TestFormats = { new XunitProjectFormat() };
 
+    /// <summary>Odczytuje argumenty, analizuje wybraną metodę i uruchamia żądany tryb pracy.</summary>
     private static int Main(string[] args)
     {
         var option = args.Length > 1 ? args[1] : null;
@@ -107,6 +110,7 @@ internal static class Program
         return TraceArguments(selectedMethod, model, graph, (List<IReadOnlyList<object>>)argumentsResult);
     }
 
+    /// <summary>Dobiera argumenty do pokrycia krawędzi, wypisuje przebiegi i wykonuje żądany eksport.</summary>
     private static int SelectArguments(
         MethodDeclarationSyntax method,
         SemanticModel model,
@@ -149,6 +153,7 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>Wykonuje przebiegi dla podanych argumentów i wypisuje łączne pokrycie krawędzi.</summary>
     private static int TraceArguments(
         MethodDeclarationSyntax method,
         SemanticModel model,
@@ -175,6 +180,7 @@ internal static class Program
         return 0;
     }
 
+    /// <summary>Wypisuje argumenty, wynik przebiegu i odwiedzone krawędzie.</summary>
     private static void PrintTrace(IReadOnlyList<object> arguments, ControlFlowTrace trace)
     {
         var values = string.Join(", ", arguments.Select(PrimitiveTypes.Display));
@@ -195,6 +201,7 @@ internal static class Program
         }
     }
 
+    /// <summary>Wypisuje liczbę przypadków i stosunek pokrytych krawędzi do wszystkich krawędzi grafu.</summary>
     private static void PrintCoverage(ControlFlowGraph graph, IReadOnlyCollection<ControlFlowTrace> traces)
     {
         var coverage = EdgeCoverage.Measure(graph, traces);
@@ -202,5 +209,8 @@ internal static class Program
         Console.WriteLine($"Edge coverage = {coverage.CoveredEdges}/{coverage.TotalEdges}");
     }
 
+    /// <summary>Ustawienia eksportu wybrane z wiersza poleceń.</summary>
+    /// <param name="Format">Wybrany format projektu testowego.</param>
+    /// <param name="OutputDirectory">Katalog nadrzędny generowanego projektu.</param>
     private sealed record ExportRequest(ITestProjectFormat Format, string OutputDirectory);
 }

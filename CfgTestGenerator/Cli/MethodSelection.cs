@@ -4,8 +4,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Cli;
 
+/// <summary>Wyświetla deklaracje metod i obsługuje wybór z konsoli.</summary>
 internal static class MethodSelection
 {
+    /// <summary>Zwraca jedyną deklarację lub metodę wybraną z listy.</summary>
     public static Result<MethodDeclarationSyntax> Select(IReadOnlyList<MethodDeclarationSyntax> methods)
     {
         if (methods.Count == 0)
@@ -33,6 +35,7 @@ internal static class MethodSelection
         return methods[number - 1];
     }
 
+    /// <summary>Zwraca pełną nazwę metody, listę parametrów i numer wiersza w pliku źródłowym.</summary>
     public static string Describe(MethodDeclarationSyntax method)
     {
         var nameParts = new List<string>();

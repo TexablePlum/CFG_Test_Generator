@@ -10,8 +10,10 @@ namespace CfgTestGenerator.Coverage;
 /// <summary>Dobiera zestawy argumentów, które zwiększają pokrycie krawędzi grafu.</summary>
 internal static class CoverageInputSelector
 {
+    /// <summary>Maksymalna liczba zestawów argumentów sprawdzanych dla jednej metody.</summary>
     private const int CandidateLimit = 1024;
 
+    /// <summary>Zachowuje przebiegi pokrywające nowe krawędzie do uzyskania pełnego pokrycia lub wyczerpania prób.</summary>
     public static Result<List<TracedInput>> Select(
         MethodDeclarationSyntax method,
         SemanticModel model,
@@ -33,6 +35,7 @@ internal static class CoverageInputSelector
             {
                 if (failure.Error is TraceLimitError)
                 {
+                    // Pierwszy błąd limitu zostaje zapisany na wypadek zakończenia doboru bez przypadków.
                     limitFailure ??= new TraceArgumentError(arguments, failure.Error);
                     continue;
                 }

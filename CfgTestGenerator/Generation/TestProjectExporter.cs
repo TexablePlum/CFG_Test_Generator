@@ -7,8 +7,10 @@ namespace CfgTestGenerator.Generation;
 /// <summary>Tworzy projekt .NET i zapisuje testy w wybranym formacie.</summary>
 internal static class TestProjectExporter
 {
+    /// <summary>Nazwa pliku z wygenerowanym kodem testów.</summary>
     private const string TestFileName = "RegressionTests.cs";
 
+    /// <summary>Zapisuje projekt testowy w nowym katalogu i zwraca ścieżkę do jego pliku projektu.</summary>
     public static Result<string> Export(ITestProjectFormat format, TestSuite suite, string outputDirectory)
     {
         try
@@ -34,8 +36,10 @@ internal static class TestProjectExporter
         }
     }
 
+    /// <summary>Tworzy plik projektu .NET z zależnościami formatu i odwołaniem do oryginalnego źródła.</summary>
     private static XElement CreateProject(string sourcePath, ITestProjectFormat format)
     {
+        // Kodowanie procentowe chroni znaki ścieżki interpretowane przez MSBuild.
         var escapedPath = new StringBuilder();
         foreach (var character in sourcePath)
         {
@@ -65,6 +69,7 @@ internal static class TestProjectExporter
                 new XElement("Compile", new XAttribute("Include", TestFileName))));
     }
 
+    /// <summary>Zapisuje pliki do katalogu tymczasowego, przenosi komplet do katalogu docelowego i sprząta po błędzie.</summary>
     private static void SaveProject(string root, string projectDirectory, string projectFileName, XElement project, string tests)
     {
         var stagingDirectory = Path.Combine(root, $".cfg-export-{Guid.NewGuid():N}");

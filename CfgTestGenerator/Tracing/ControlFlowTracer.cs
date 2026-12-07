@@ -6,11 +6,20 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Tracing;
 
+/// <summary>Wynik wykonania metody i ślad przejścia po grafie.</summary>
+/// <param name="Outcome">Wartość zwrotna lub typ zgłoszonego wyjątku.</param>
+/// <param name="Edges">Odwiedzone krawędzie w kolejności przejścia.</param>
 internal sealed record ControlFlowTrace(ExecutionOutcome Outcome, IReadOnlyList<ControlFlowEdge> Edges);
+
+/// <summary>Zestaw argumentów wraz z przebiegiem uzyskanym dla tych wartości.</summary>
+/// <param name="Arguments">Wartości w kolejności parametrów metody.</param>
+/// <param name="Trace">Wynik metody i odwiedzone krawędzie.</param>
 internal sealed record TracedInput(IReadOnlyList<object> Arguments, ControlFlowTrace Trace);
 
+/// <summary>Interpretuje przebieg metody dla konkretnych argumentów na podstawie jej grafu.</summary>
 internal static class ControlFlowTracer
 {
+    /// <summary>Sprawdza argumenty i wykonuje przebieg od wejścia do wyniku lub przekroczenia limitu.</summary>
     public static Result<ControlFlowTrace> Trace(
         MethodDeclarationSyntax method,
         SemanticModel model,
@@ -44,6 +53,7 @@ internal static class ControlFlowTracer
         }
     }
 
+    /// <summary>Wykonuje węzły, wybiera kolejne krawędzie i zapisuje je do chwili zakończenia przebiegu.</summary>
     private static Result<ControlFlowTrace> FollowGraph(
         ControlFlowGraph graph,
         ExpressionEvaluator evaluator,
@@ -83,6 +93,7 @@ internal static class ControlFlowTracer
         }
         catch (ArithmeticException exception)
         {
+            // Ślad obejmuje krawędzie odwiedzone przed błędem arytmetycznym.
             var outcome = new ExecutionOutcome.Threw(exception.GetType().FullName!);
             return new ControlFlowTrace(outcome, visitedEdges.AsReadOnly());
         }
@@ -90,6 +101,7 @@ internal static class ControlFlowTracer
         return new TraceLimitError(stepLimit);
     }
 
+    /// <summary>Oblicza wartość zwrotną w typie wyniku metody albo odczytuje typ jawnie rzuconego wyjątku.</summary>
     private static ExecutionOutcome EvaluateExit(
         ControlFlowNode node,
         ExpressionEvaluator evaluator,
@@ -117,6 +129,7 @@ internal static class ControlFlowTracer
         return new ExecutionOutcome.Returned(ExpressionEvaluator.ConvertValue(value, returnType));
     }
 
+    /// <summary>Wykonuje operację węzła i zwraca rodzaj krawędzi do przejścia.</summary>
     private static ControlFlowEdgeKind ExecuteNode(ControlFlowNode node, ExpressionEvaluator evaluator)
     {
         switch (node.Kind)

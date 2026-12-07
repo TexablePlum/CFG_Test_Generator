@@ -5,27 +5,29 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Analysis;
 
+/// <summary>Sprawdza składnię i typy użyte w ciele analizowanej metody.</summary>
 internal static class MethodBodyValidator
 {
+    /// <summary>Rodzaje węzłów dopuszczone podczas ogólnej walidacji ciała metody.</summary>
     private static readonly HashSet<SyntaxKind> SupportedSyntax = new()
     {
-        // Statements and method bodies
+        // Instrukcje i ciała metod.
         SyntaxKind.Block, SyntaxKind.ArrowExpressionClause, SyntaxKind.EmptyStatement,
         SyntaxKind.IfStatement, SyntaxKind.ElseClause,
         SyntaxKind.ForStatement, SyntaxKind.WhileStatement, SyntaxKind.DoStatement,
         SyntaxKind.BreakStatement, SyntaxKind.ContinueStatement, SyntaxKind.ReturnStatement,
 
-        // Local declarations and names
+        // Deklaracje lokalne i nazwy.
         SyntaxKind.LocalDeclarationStatement, SyntaxKind.VariableDeclaration,
         SyntaxKind.VariableDeclarator, SyntaxKind.EqualsValueClause,
         SyntaxKind.PredefinedType, SyntaxKind.IdentifierName, SyntaxKind.QualifiedName,
         SyntaxKind.AliasQualifiedName,
 
-        // Literals, grouping and numeric casts
+        // Literały, nawiasy i rzutowania liczbowe.
         SyntaxKind.NumericLiteralExpression, SyntaxKind.TrueLiteralExpression, SyntaxKind.FalseLiteralExpression,
         SyntaxKind.ParenthesizedExpression, SyntaxKind.CastExpression,
 
-        // Value updates
+        // Przypisania, inkrementacja i dekrementacja.
         SyntaxKind.ExpressionStatement, SyntaxKind.SimpleAssignmentExpression,
         SyntaxKind.AddAssignmentExpression, SyntaxKind.SubtractAssignmentExpression,
         SyntaxKind.MultiplyAssignmentExpression, SyntaxKind.DivideAssignmentExpression,
@@ -33,7 +35,7 @@ internal static class MethodBodyValidator
         SyntaxKind.PreDecrementExpression, SyntaxKind.PostIncrementExpression,
         SyntaxKind.PostDecrementExpression,
 
-        // Arithmetic, comparisons and short-circuit logic
+        // Arytmetyka, porównania i operatory logiczne.
         SyntaxKind.AddExpression, SyntaxKind.SubtractExpression, SyntaxKind.MultiplyExpression,
         SyntaxKind.DivideExpression, SyntaxKind.ModuloExpression, SyntaxKind.UnaryPlusExpression,
         SyntaxKind.UnaryMinusExpression, SyntaxKind.EqualsExpression, SyntaxKind.NotEqualsExpression,
@@ -42,6 +44,7 @@ internal static class MethodBodyValidator
         SyntaxKind.LogicalNotExpression, SyntaxKind.LogicalAndExpression, SyntaxKind.LogicalOrExpression
     };
 
+    /// <summary>Sprawdza ciało blokowe lub wyrażeniowe i zwraca pierwszy wykryty błąd.</summary>
     public static Result Validate(MethodDeclarationSyntax method, SemanticModel model)
     {
         SyntaxNode? body = method.Body;
@@ -52,7 +55,7 @@ internal static class MethodBodyValidator
             return AnalysisError.At(method, "The method must have a body.");
         }
 
-        // A throw statement has its own rules for constructing an exception.
+        // Węzły tworzenia wyjątku sprawdza osobno walidacja instrukcji throw.
         foreach (var node in body.DescendantNodesAndSelf(node => node is not ThrowStatementSyntax))
         {
             if (node is ThrowStatementSyntax throwStatement)
@@ -105,9 +108,10 @@ internal static class MethodBodyValidator
         return new Result.Success();
     }
 
+    /// <summary>Rozpoznaje literał użyty pod minusem jednoargumentowym do zapisania minimum typu <c>int</c> lub <c>long</c>.</summary>
     private static bool IsSignedMinimumLiteral(ExpressionSyntax expression, SemanticModel model)
     {
-        // Roslyn types the digits before unary minus as uint or ulong for the signed minima.
+        // Przy tych wartościach Roslyn przypisuje samemu literałowi typ uint lub ulong.
         if (expression is not LiteralExpressionSyntax ||
             expression.Parent is not PrefixUnaryExpressionSyntax minus ||
             !minus.IsKind(SyntaxKind.UnaryMinusExpression))
@@ -119,6 +123,7 @@ internal static class MethodBodyValidator
         return constant.HasValue && constant.Value is int.MinValue or long.MinValue;
     }
 
+    /// <summary>Sprawdza, czy <see langword="throw"/> tworzy wyjątek .NET z literałami tekstowymi jako ewentualnymi argumentami.</summary>
     private static Result ValidateThrow(ThrowStatementSyntax statement, SemanticModel model)
     {
         if (statement.Expression is not ObjectCreationExpressionSyntax creation ||
@@ -143,6 +148,7 @@ internal static class MethodBodyValidator
         return new Result.Success();
     }
 
+    /// <summary>Sprawdza, czy typ wyjątku z biblioteki .NET należy do hierarchii <see cref="Exception"/>.</summary>
     private static bool IsRuntimeException(INamedTypeSymbol type, Compilation compilation)
     {
         if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))

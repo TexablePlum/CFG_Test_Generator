@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Coverage;
 
-/// <summary>Wyznacza wartości graniczne i przegląda kombinacje argumentów w kolejności ich odległości od wartości początkowych.</summary>
+/// <summary>Buduje kombinacje argumentów do sprawdzania pokrycia krawędzi grafu.</summary>
 internal static class InputCandidates
 {
+    /// <summary>Zwraca kombinacje w kolejności rosnącej sumy indeksów w listach wartości parametrów.</summary>
     public static IEnumerable<object[]> Enumerate(IMethodSymbol method, SemanticModel model, ControlFlowGraph graph)
     {
         var thresholds = ReadConstants(model, graph, conditions: true).ToArray();
@@ -42,6 +43,7 @@ internal static class InputCandidates
         }
     }
 
+    /// <summary>Tworzy listę wartości danego typu, uwzględniając dla liczb stałe z kodu, ich sąsiadów i wartości skrajne.</summary>
     private static object[] BuildDomain(SpecialType type, object[] thresholds, object[] otherConstants)
     {
         if (type == SpecialType.System_Boolean)
@@ -131,6 +133,7 @@ internal static class InputCandidates
         }
     }
 
+    /// <summary>Odczytuje stałe liczbowe z warunków albo z pozostałych węzłów grafu.</summary>
     private static IEnumerable<object> ReadConstants(SemanticModel model, ControlFlowGraph graph, bool conditions)
     {
         foreach (var node in graph.Nodes)

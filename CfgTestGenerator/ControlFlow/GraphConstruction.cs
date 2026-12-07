@@ -59,4 +59,6 @@ internal sealed class GraphConstruction
 }
 
 /// <summary>Krawędź o znanym źródle i rodzaju, oczekująca na wskazanie celu.</summary>
+/// <param name="FromId">Identyfikator węzła źródłowego.</param>
+/// <param name="Kind">Rodzaj przejścia.</param>
 internal sealed record OpenEdge(int FromId, ControlFlowEdgeKind Kind);

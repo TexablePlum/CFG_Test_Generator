@@ -4,6 +4,8 @@ using CfgTestGenerator.Tracing;
 namespace CfgTestGenerator.Coverage;
 
 /// <summary>Liczba pokrytych krawędzi i wszystkich krawędzi grafu.</summary>
+/// <param name="CoveredEdges">Liczba różnych krawędzi odwiedzonych w podanych przebiegach.</param>
+/// <param name="TotalEdges">Liczba różnych krawędzi w grafie.</param>
 internal sealed record EdgeCoverage(int CoveredEdges, int TotalEdges)
 {
     /// <summary>Zlicza różne krawędzie grafu odwiedzone w podanych przebiegach.</summary>

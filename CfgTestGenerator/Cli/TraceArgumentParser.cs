@@ -4,8 +4,10 @@ using Microsoft.CodeAnalysis;
 
 namespace CfgTestGenerator.Cli;
 
+/// <summary>Przekształca tekstowe argumenty z wiersza poleceń na wartości do przebiegu metody.</summary>
 internal static class TraceArgumentParser
 {
+    /// <summary>Rozdziela wartości przecinkami i sprawdza ich liczbę oraz typy według parametrów metody.</summary>
     public static Result<List<IReadOnlyList<object>>> Parse(IMethodSymbol method, IReadOnlyList<string> cases)
     {
         var result = new List<IReadOnlyList<object>>();
@@ -36,6 +38,7 @@ internal static class TraceArgumentParser
         return result;
     }
 
+    /// <summary>Odczytuje pojedynczą wartość w kulturze niezmiennej lub zwraca <see langword="null"/> przy błędzie.</summary>
     private static object? ParseValue(string text, SpecialType type)
     {
         var culture = CultureInfo.InvariantCulture;

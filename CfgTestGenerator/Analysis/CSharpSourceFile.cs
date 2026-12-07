@@ -5,15 +5,19 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Analysis;
 
+/// <summary>Deklaracje metod odczytane z pliku C#.</summary>
 internal sealed class CSharpSourceFile
 {
+    /// <summary>Zapisuje deklaracje metod znalezione w pliku.</summary>
     private CSharpSourceFile(IReadOnlyList<MethodDeclarationSyntax> methods)
     {
         Methods = methods;
     }
 
+    /// <summary>Deklaracje metod w kolejności wystąpienia w kodzie.</summary>
     public IReadOnlyList<MethodDeclarationSyntax> Methods { get; }
 
+    /// <summary>Odczytuje plik, sprawdza składnię i zbiera deklaracje metod z drzewa Roslyna.</summary>
     public static Result<CSharpSourceFile> Read(string path)
     {
         string source;

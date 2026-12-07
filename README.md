@@ -21,9 +21,9 @@ Głównym kryterium porównywnawczym będzie osiągnięte pokrycie i liczba wyge
 
 ## Status
 
-Aplikacja wczytuje plik `.cs` i pozwala wybrać metodę do analizy. Kompilator Roslyn rozpoznaje typy i symbole w kodzie, a aplikacja sprawdza, czy sygnatura i ciało wybranej metody mieszczą się w zakresie przyjętym w założeniach projektu. Przy nieobsługiwanej konstrukcji wskazuje jej miejsce w kodzie.
+Aplikacja wczytuje i waliduje wybraną metodę C#, buduje jej graf przepływu sterowania (CFG) i automatycznie dobiera argumenty zwiększające pokrycie krawędzi. Wygenerowane przypadki można wyeksportować do osobnego projektu xUnit.
 
-Aplikacja buduje graf przepływu sterowania (CFG) wybranej metody. Dla prostych metod działa już automatyczny dobór argumentów i pomiar pokrycia krawędzi. Trwają prace nad rozszerzeniem tych funkcji.
+Raport pokazuje liczbę wygenerowanych przypadków, pokrycie krawędzi i złożoność cyklomatyczną McCabe’a.
 
 ## Uruchomienie
 

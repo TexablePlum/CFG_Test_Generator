@@ -8,9 +8,13 @@ namespace CfgTestGenerator.Generation;
 /// <summary>Definiuje zależności projektu xUnit i zapis przypadków jako teorii xUnit.</summary>
 internal sealed class XunitProjectFormat : ITestProjectFormat
 {
+    /// <summary>Nazwa formatu rozpoznawana przez interfejs wiersza poleceń.</summary>
     public string Name => "xUnit";
+
+    /// <summary>Nazwa generowanego projektu xUnit.</summary>
     public string ProjectName => "CfgGeneratedTests";
 
+    /// <summary>Zwraca deklaracje pakietów xUnit i programu uruchamiającego testy.</summary>
     public IEnumerable<XElement> CreatePackageReferences()
     {
         yield return new XElement("PackageReference", new XAttribute("Include", "xunit"),
@@ -19,6 +23,7 @@ internal sealed class XunitProjectFormat : ITestProjectFormat
             new XAttribute("Version", "3.1.5"), new XAttribute("PrivateAssets", "all"));
     }
 
+    /// <summary>Generuje teorię xUnit z wierszami danych i wywołaniem właściwego przeciążenia przez refleksję.</summary>
     public string RenderTests(TestSuite suite)
     {
         var cases = new StringBuilder();
@@ -73,6 +78,7 @@ internal sealed class XunitProjectFormat : ITestProjectFormat
             """;
     }
 
+    /// <summary>Zapisuje wartość jako literał C# lub nazwę stałej dla szczególnych wartości zmiennoprzecinkowych.</summary>
     private static string FormatLiteral(object value)
     {
         return value switch

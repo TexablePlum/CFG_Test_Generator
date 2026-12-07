@@ -9,6 +9,7 @@ namespace CfgTestGenerator.Generation;
 /// <summary>Przygotowuje opis testów na podstawie analizy metody i wybranych przebiegów.</summary>
 internal static class TestSuiteBuilder
 {
+    /// <summary>Sprawdza możliwość kompilacji pliku jako biblioteki i tworzy zestaw testów z wybranych przebiegów.</summary>
     public static Result<TestSuite> Build(
         MethodDeclarationSyntax method,
         SemanticModel model,
@@ -32,6 +33,7 @@ internal static class TestSuiteBuilder
             return new TestExportError($"The source file must compile as a library for test export. {sourceError}");
         }
 
+        // Plik źródłowy i testy są kompilowane razem, więc klasa testowa musi mieć wolną nazwę w globalnej przestrzeni nazw.
         var className = "CfgGeneratedRegressionTests";
         while (model.Compilation.Assembly.GlobalNamespace.GetMembers(className).Any())
         {
@@ -49,6 +51,7 @@ internal static class TestSuiteBuilder
             className, parameterTypes, cases);
     }
 
+    /// <summary>Zwraca nazwę metadanych i odrzuca typy otaczające metodę, które są generyczne lub mają modyfikator <see langword="file"/>.</summary>
     private static Result<string> GetContainingTypeName(IMethodSymbol method)
     {
         for (var type = method.ContainingType; type is not null; type = type.ContainingType)

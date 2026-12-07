@@ -5,8 +5,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CfgTestGenerator.Analysis;
 
+/// <summary>Sprawdza poprawność metody i zgodność z zakresem obsługiwanym przez generator.</summary>
 internal static class MethodAnalyzer
 {
+    /// <summary>Zwraca wynik walidacji wybranej metody.</summary>
     public static Result Analyze(MethodDeclarationSyntax method)
     {
         var result = AnalyzeWithModel(method);
@@ -18,6 +20,7 @@ internal static class MethodAnalyzer
         return new Result.Success();
     }
 
+    /// <summary>Tworzy model semantyczny i zwraca go po sprawdzeniu diagnostyki Roslyna, sygnatury i ciała metody.</summary>
     public static Result<SemanticModel> AnalyzeWithModel(MethodDeclarationSyntax method)
     {
         var runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
@@ -91,6 +94,7 @@ internal static class MethodAnalyzer
         return model;
     }
 
+    /// <summary>Sprawdza, czy symbol reprezentuje typ <c>bool</c>, <c>int</c>, <c>long</c>, <c>float</c> lub <c>double</c>.</summary>
     internal static bool IsSupportedType(ITypeSymbol? type)
     {
         return type?.SpecialType is SpecialType.System_Boolean
