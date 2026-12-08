@@ -1,0 +1,13 @@
+{
+  "stryker-config": {
+    "configuration": "Release",
+    "mutate": [
+      "**/CyclomaticComplexity.cs",
+      "**/EdgeCoverage.cs",
+      "**/CoverageInputSelector.cs",
+      "**/MethodSelection.cs"
+    ],
+    "reporters": ["progress", "html", "json"],
+    "break-on-initial-test-failure": true
+  }
+}

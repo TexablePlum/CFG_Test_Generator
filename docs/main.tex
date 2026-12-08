@@ -1,422 +1,605 @@
-\documentclass[12pt,a4paper]{article}
-\usepackage[polish]{babel}
+\documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{hyperref}
-\usepackage{url}
-\usepackage[]{algorithm2e}
-\usepackage{listings}
-\usepackage{amsmath}
-\usepackage{amssymb}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage{pgfplots}
+\usepackage[polish]{babel}
+\usepackage{lmodern}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,listings,float,enumitem}
+\usepackage[ruled]{algorithm2e}
+\usepackage{tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning}
 \pgfplotsset{compat=1.17}
-\usepackage{float}
-\usepackage{enumitem}
-
-\usepackage{color}
-
-\lstloadlanguages{% Check Dokumentation for further languages ...
-	C,
-	C++,
-	csh,
-	Java,
-	Python
-}
-
-\definecolor{red}{rgb}{0.6,0,0} % for strings
-\definecolor{blue}{rgb}{0,0,0.6}
-\definecolor{green}{rgb}{0,0.8,0}
-\definecolor{cyan}{rgb}{0.0,0.6,0.6}
-
-\lstset{
-	language=csh,
-	basicstyle=\footnotesize\ttfamily,
-	numbers=left,
-	numberstyle=\tiny,
-	numbersep=5pt,
-	tabsize=2,
-	extendedchars=true,
-	breaklines=true,
-	frame=b,
-	stringstyle=\color{blue}\ttfamily,
-	showspaces=false,
-	showtabs=false,
-	xleftmargin=17pt,
-	framexleftmargin=17pt,
-	framexrightmargin=5pt,
-	framexbottommargin=4pt,
-	commentstyle=\color{green},
-	morecomment=[l]{//}, %use comment-line-style!
-	morecomment=[s]{/*}{*/}, %for multiline comments
-	showstringspaces=false,
-	morekeywords={ abstract, event, new, struct,
-		as, explicit, null, switch,
-		base, extern, object, this,
-		bool, false, operator, throw,
-		break, finally, out, true,
-		byte, fixed, override, try,
-		case, float, params, typeof,
-		catch, for, private, uint,
-		char, foreach, protected, ulong,
-		checked, goto, public, unchecked,
-		class, if, readonly, unsafe,
-		const, implicit, ref, ushort,
-		continue, in, return, using,
-		decimal, int, sbyte, virtual,
-		default, interface, sealed, volatile,
-		delegate, internal, short, void,
-		do, is, sizeof, while,
-		double, lock, stackalloc,
-		else, long, static,
-		enum, namespace, string},
-	keywordstyle=\color{cyan},
-	identifierstyle=\color{red},
-}
 \usepackage{caption}
-\DeclareCaptionFont{white}{\color{white}}
-\DeclareCaptionFormat{listing}{\colorbox{blue}{\parbox{\textwidth}{\hspace{15pt}#1#2#3}}}
-\captionsetup[lstlisting]{format=listing,labelfont=white,textfont=white, singlelinecheck=false, margin=0pt, font={bf,footnotesize}}
-
-
-\addtolength{\hoffset}{-1.5cm}
-\addtolength{\marginparwidth}{-1.5cm}
-\addtolength{\textwidth}{3cm}
-\addtolength{\voffset}{-1cm}
-\addtolength{\textheight}{2.5cm}
-\setlength{\topmargin}{0cm}
-\setlength{\headheight}{0cm}
-
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{20384B}
+\definecolor{sea}{HTML}{006B66}
+\definecolor{pale}{HTML}{EDF5F4}
+\definecolor{paper}{HTML}{F3F5F7}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setcounter{tocdepth}{3}
+\setlist{nosep,leftmargin=*}
+\lstset{language=[Sharp]C,basicstyle=\small\ttfamily,keywordstyle=\color{sea},
+  backgroundcolor=\color{paper},columns=fullflexible,keepspaces=true,
+  showstringspaces=false,breaklines=true,frame=single,rulecolor=\color{paper},
+  aboveskip=4pt,belowskip=4pt}
+\SetAlgorithmName{Algorytm}{Algorytm}{Spis algorytmów}
+\SetKwFor{Dla}{dla}{wykonaj}{koniec}
+\SetKwFor{Dopoki}{dopóki}{wykonuj}{koniec}
+\SetKwIF{Jesli}{InaczejJesli}{Inaczej}{jeśli}{to}{w przeciwnym razie jeśli}{w przeciwnym razie}{koniec}
+\DontPrintSemicolon
+\tikzset{flow/.style={-{Stealth[length=2mm]},thick,draw=ink},
+  boxn/.style={draw=ink!65,fill=paper,rounded corners=2pt,align=center,
+    font=\small,inner xsep=5pt,inner ysep=3pt},
+  choice/.style={boxn,fill=pale,draw=sea},
+  tag/.style={font=\scriptsize\sffamily,fill=white,inner sep=1pt}}
 \begin{document}
 
-	\title{Modelowanie i analiza systemów informatycznych\\\small{dokumentacja projektu: NAZWA PROJEKTU}}
-	\author{Imię Nazwisko 1, Imię Nazwisko 2, Imię Nazwisko 3 \\ grupa XYZ}
-	\date{\today}
+\title{Modelowanie i analiza systemów informatycznych\\[5pt]
+\large Dokumentacja projektu\\[2pt]
+Generator przypadków testowych na podstawie grafu przepływu sterowania}
+\author{Dominik Porebski, Jakub Jagiełka, Mikołaj Kołodziej\\grupa III}
+\date{8 grudnia 2026}
+\maketitle
+\begin{abstract}
+Projekt dotyczy automatycznego generowania testów dla wybranych metod C\#.
+Program odczytuje kod za pomocą kompilatora C\# Roslyn i buduje graf przepływu sterowania (CFG).
+Sprawdza kolejne zestawy argumentów i zachowuje próby, które zwiększają pokrycie krawędzi.
+Na tej podstawie generuje uruchamialne testy regresyjne xUnit, które sprawdzają wartość zwracaną lub typ wyjątku.
+W eksperymentach zestawiono liczbę wygenerowanych przypadków i ich pokrycie ze złożonością cyklomatyczną McCabe'a.
+W dwóch z trzech badanych metod generator pokrył wszystkie krawędzie, a w trzeciej pełne pokrycie uzyskano po ręcznym podaniu argumentu.
+\end{abstract}
+\begingroup\small\setlength{\parskip}{0pt}\tableofcontents\endgroup
 
-	\maketitle
+\clearpage
+\section{Część I --- Dokumentacja użytkowa}
+\subsection{Opis programu}
+\textbf{Generator przypadków testowych na podstawie grafu przepływu sterowania} analizuje metodę C\#, buduje jej graf i dobiera argumenty pokrywające różne krawędzie. Tworzy z nich uruchamialne testy xUnit. Programista lub tester uruchamia je po modyfikacji kodu, aby wykryć zmianę wyniku lub typu wyjątku. Graf jest modelem kodu. Porównanie pokrycia i liczby przypadków z miarą McCabe'a pozwala zbadać wpływ struktury metody na dobór testów.
 
-	\begin{abstract}
-	\noindent Krótkie (5--8 zdań) streszczenie projektu: jaki problem rozwiązuje system, jaka jest jego architektura w skrócie, jaki model matematyczny/analityczny zastosowano oraz jaki jest najważniejszy wniosek z przeprowadzonych eksperymentów.
-	\end{abstract}
+\subsubsection{Zakres projektu (MVP)}\label{sec:mvp}
+\textbf{Co robimy}
+\begin{itemize}
+\item Wczytujemy plik C\# i walidujemy pojedyncze metody statyczne i synchroniczne.
+\item Budujemy graf z warunkami, pętlami i jawnymi wyjątkami oraz obliczamy miarę McCabe'a.
+\item Śledzimy przebiegi i dobieramy argumenty zwiększające pokrycie krawędzi.
+\item Eksportujemy dobrane przypadki jako testy regresyjne xUnit.
+\end{itemize}
 
-	\tableofcontents
-	\newpage
+\textbf{Czego świadomie nie robimy}
+\begin{itemize}
+\item Metody instancyjne, pola i wywołania. Do analizy wystarczą kod jednej metody i argumenty.
+\item Metody generyczne, tablice i kolekcje. Do testowania warunków i pętli wystarczą typy proste.
+\item \texttt{try/catch/finally}. Jawny \texttt{throw} pozwala pokazać ścieżkę zakończoną wyjątkiem.
+\end{itemize}
 
-	%================================================================
-	\section{Część I --- Dokumentacja użytkowa}
-	%================================================================
+\subsection{Wymagania funkcjonalne i niefunkcjonalne}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}lX@{}}
+\multicolumn{2}{@{}l}{\textbf{Wymagania funkcjonalne}}\\
+WF1 & Wczytać plik C\# i umożliwić wybór metody.\\
+WF2 & Zbudować graf i policzyć jego złożoność.\\
+WF3 & Prześledzić wykonanie dla argumentów podanych ręcznie lub dobranych automatycznie.\\
+WF4 & Podać pokrycie krawędzi i na żądanie zapisać przypadki jako testy xUnit.\\
+\addlinespace[3pt]
+\multicolumn{2}{@{}l}{\textbf{Wymagania niefunkcjonalne}}\\
+WN1 & Wskazać miejsce nieobsługiwanej konstrukcji w kodzie.\\
+WN2 & Ograniczyć dobór do 1024 prób na metodę, a każdy przebieg do 10\,000 kroków.\\
+\end{tabularx}
 
-	\subsection{Opis programu}
-	Treść zadania -- czego dotyczy projekt, jaki proces biznesowy/operacyjny obsługuje system, kto jest jego użytkownikiem. Warto krótko przypomnieć temat projektu z listy tematów oraz uzasadnić jego związek z tematyką przedmiotu.
+\clearpage
+\subsection{Instrukcja obsługi}\label{sec:obsluga}
+Wpisz polecenie w terminalu, w katalogu głównym projektu. Po separatorze \texttt{-{}-} podaj ścieżkę do pliku C\#. Przykłady używają \texttt{Battery.cs}, który zawiera metodę \texttt{Cycles(int charge, int demand)}.
 
-	\subsubsection{Zakres projektu (MVP)}
-	Zgodnie z założeniami projektu należy jawnie zadeklarować granice implementacji:
-	\begin{itemize}
-		\item \textbf{Co robimy} -- wypunktowana lista modułów/funkcjonalności faktycznie zaimplementowanych.
-		\item \textbf{Czego świadomie nie robimy} -- wypunktowana lista uproszczeń (np. mock płatności, brak pełnego UI webowego, symulacja rozproszenia lokalnie zamiast prawdziwego klastra) wraz z krótkim uzasadnieniem, dlaczego dane uproszczenie nie wpływa na wartość merytoryczną projektu.
-	\end{itemize}
+Jeśli w pliku jest jedna metoda, program wybierze ją sam. Przy kilku metodach wpisz numer z listy w konsoli. Przy automatycznym doborze i eksporcie możesz wpisać też kilka numerów, np. \texttt{1,3}, albo \texttt{all}, aby wybrać wszystkie.
 
-	\subsection{Wymagania funkcjonalne i niefunkcjonalne}
-	\begin{itemize}
-		\item \textbf{Wymagania funkcjonalne} -- co system musi robić (lista ponumerowana, np. WF1, WF2, ...).
-		\item \textbf{Wymagania niefunkcjonalne} -- jakość, wydajność, bezpieczeństwo, skalowalność itd. (np. WN1, WN2, ...).
-	\end{itemize}
+\begin{enumerate}[itemsep=4pt]
+\item \textbf{Analiza grafu.} Podaj sam plik. Program sprawdzi metodę, zbuduje jej graf i wypisze liczbę węzłów i krawędzi oraz miarę McCabe'a.
+\begin{lstlisting}[language={}]
+dotnet run --project CfgTestGenerator -- docs/eksperymenty/Battery.cs
+\end{lstlisting}
 
-	\subsection{Instrukcja obsługi}
-	Jak uruchomić program, jak wyglądają dane wejściowe/wyjściowe. Mile widziana wizualizacja działania aplikacji / zrzuty ekranu / przykładowe wywołanie z linii poleceń.
+\item \textbf{Sprawdzenie własnych danych.} Po ścieżce dopisz zestawy argumentów. W zestawie oddziel wartości przecinkiem, a kolejne zestawy spacją. Program pokaże wynik lub typ wyjątku i odwiedzone krawędzie. Tutaj \texttt{8,2} daje wynik 4, a \texttt{8,0} kończy się wyjątkiem. Razem te próby pokrywają 11 z 12 krawędzi.
+\begin{lstlisting}[language={}]
+dotnet run --project CfgTestGenerator -- docs/eksperymenty/Battery.cs 8,2 8,0
+\end{lstlisting}
 
-	\subsection{Instrukcja wdrożenia}
-	Wymagane środowisko (wersja języka, biblioteki -- najlepiej w formie \texttt{requirements.txt}), sposób instalacji zależności oraz uruchomienia projektu krok po kroku.
+\item \textbf{Automatyczny dobór przypadków.} Dodaj \texttt{-{}-auto}. Program sam próbuje różnych wartości i wypisuje przebiegi, które odwiedziły nowe krawędzie. W podsumowaniu tego przykładu poda 4 przypadki i pokrycie 12 z 12 krawędzi.
+\begin{lstlisting}[language={}]
+dotnet run --project CfgTestGenerator -- docs/eksperymenty/Battery.cs --auto
+\end{lstlisting}
 
-	\subsection{Dodatkowe informacje}
-	Wymagania sprzętowe/programowe, podział pracy w zespole (tabela: osoba -- zakres odpowiedzialności), harmonogram realizacji.
+\item \textbf{Generowanie i uruchamianie testów xUnit.} Opcja \texttt{-{}-xunit Wyniki} dobiera przypadki automatycznie i zapisuje z nich projekt testowy w katalogu \texttt{Wyniki/CfgGeneratedTests}. Opcja \texttt{-{}-export xunit Wyniki} działa tak samo. Drugie polecenie uruchamia zapisane testy.
+\begin{lstlisting}[language={}]
+dotnet run --project CfgTestGenerator -- docs/eksperymenty/Battery.cs --xunit Wyniki
+dotnet test Wyniki/CfgGeneratedTests
+\end{lstlisting}
+\end{enumerate}
 
-	\newpage
-	%================================================================
-	\section{Część II --- Wstęp teoretyczny}
-	%================================================================
+\subsection{Instrukcja wdrożenia}
+Użyj .NET 10 SDK i pakietów z plików \texttt{.csproj} (kompilator C\# Roslyn 5.0.0 i xUnit 2.9.3). Po wykonaniu poniższych poleceń uruchom program według punktu~\ref{sec:obsluga}.
+\begin{lstlisting}[language={}]
+dotnet restore CfgTestGenerator.slnx
+dotnet build CfgTestGenerator.slnx -c Release --no-restore
+\end{lstlisting}
 
-	\subsection{Kontekst i motywacja}
-	W tej sekcji należy osadzić projekt w szerszym kontekście teoretycznym poruszanym na wykładzie (np. systemy rozproszone, systemy ekspertowe, systemy agentowe, hurtownie danych, bezpieczeństwo, blockchain -- w zależności od tematu). Należy opisać, jaki problem klasy systemów informatycznych rozwiązuje projekt oraz dlaczego wybrane podejście jest właściwe.
+\clearpage
+\subsection{Dodatkowe informacje}
+Generator działa lokalnie w konsoli na komputerze z .NET 10 SDK.
 
-	\subsection{Opis modelu teoretycznego}
-	Tu opisujemy \emph{całą} teorię niezbędną do zrozumienia rozwiązania, np.:
-	\begin{itemize}
-		\item dla zadań z zakresu systemów rozproszonych/współbieżnych -- model współbieżności, definicje sekcji krytycznej, własności \emph{safety}/\emph{liveness}, ewentualnie twierdzenie CAP/PACELC;
-		\item dla systemów ekspertowych -- reprezentacja wiedzy, mechanizmy wnioskowania (w przód/wstecz), współczynniki pewności lub sieci bayesowskie;
-		\item dla systemów agentowych -- definicja agenta, architektura wieloagentowa, protokoły komunikacji (np. Contract Net), elementy teorii gier;
-		\item dla hurtowni danych -- model wielowymiarowy (gwiazda/płatek śniegu), operacje OLAP;
-		\item dla bezpieczeństwa -- model zagrożeń, drzewo ataku, elementy kryptografii;
-		\item dla blockchain -- struktura łańcucha bloków, mechanizmy konsensusu, funkcje skrótu.
-	\end{itemize}
-	Każde twierdzenie/wzór powinno być opatrzone komentarzem, dlaczego jest istotne dla analizowanego systemu.
+\noindent\begin{minipage}[t]{.46\linewidth}
+\small
+\textbf{Proponowany podział pracy}\par
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+Osoba & Zakres odpowiedzialności\\ \midrule
+Dominik Porebski & Analiza C\# i budowa grafu.\\
+Jakub Jagiełka & Śledzenie przebiegów i dobór danych.\\
+Mikołaj Kołodziej & Eksport xUnit i weryfikacja wyników.
+\end{tabularx}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\linewidth}
+\small
+\textbf{Harmonogram prac (orientacyjny)}\par
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l>{\raggedright\arraybackslash}X@{}}
+Początek XI & Wybór tematu i ustalenie zakresu obsługi C\#.\\[2pt]
+Koniec XI & Plan budowy grafu i doboru danych do testów.\\[2pt]
+2 XII & Pierwsza wersja odczytu i walidacji metod.\\[2pt]
+6--7 XII & Budowa grafu, śledzenie przebiegów, dobór argumentów i eksport xUnit.\\[2pt]
+8 XII & Testy, pomiary i opracowanie raportu.
+\end{tabularx}
+Najwięcej pracy przypadło na koniec listopada i początek grudnia.
+\end{minipage}
 
-	\subsection{Cechy i właściwości systemu}
-	Krótka, ustrukturyzowana lista cech modelowanego systemu, np.:
-	\begin{itemize}
-		\item \textbf{Poprawność} -- jakie własności formalne system powinien spełniać (np. brak zakleszczeń, spójność danych).
-		\item \textbf{Złożoność} -- oczekiwana złożoność obliczeniowa/komunikacyjna kluczowego algorytmu.
-		\item \textbf{Skalowalność} -- jak zachowanie systemu zmienia się wraz ze wzrostem liczby elementów (użytkowników, węzłów, agentów, rekordów).
-		\item \textbf{Niezawodność / odporność na błędy} -- zachowanie w przypadku awarii komponentu.
-	\end{itemize}
+\section{Część II --- Wstęp teoretyczny}
+\subsection{Kontekst i motywacja}
+Wybranie danych do testów jest trudniejsze, gdy metoda zawiera kilka warunków i pętli. Graf przepływu sterowania opisuje te decyzje i pozwala sprawdzić, które przejścia wykorzystał zestaw testów. Projekt pokazuje, jak model grafowy pomaga automatyzować tę część testowania oprogramowania.
 
-	\subsection{Przykład obliczeniowy}
-	Mile widziany prosty, ręcznie policzony przykład ilustrujący zastosowanie modelu teoretycznego (np. jedna iteracja algorytmu, jedno obliczenie punktów funkcyjnych, jeden przebieg wnioskowania) -- ułatwia to czytelnikowi zrozumienie modelu przed przejściem do jego implementacji.
+\subsection{Opis modelu teoretycznego}
+CFG to skierowany graf $G=(V,E)$. Węzeł oznacza punkt wykonania, a krawędź możliwe przejście. Krawędź zapisujemy jako trójkę (początek, koniec, rodzaj), bo nawet pusty \texttt{if} może mieć dwa przejścia do tego samego miejsca. Ślad to kolejno przebyte krawędzie. Pętla może wielokrotnie dodać tę samą krawędź do śladu.
 
-	\newpage
-	%================================================================
-	\section{Model matematyczny / analityczny}
-	%================================================================
-	W tej sekcji przedstawiamy formalny model matematyczny/analityczny \textbf{jednego, wąskiego aspektu} systemu (zgodnie z zasadami zakresu projektu). Model powinien prowadzić do konkretnego, policzalnego wyniku wykorzystanego później w sekcji eksperymentów.
+Miara McCabe'a $M=|E_r|-|V_r|+2$ opisuje rozgałęzienia spójnej części grafu osiągalnej od wejścia. Indeks $r$ przypomina, że program liczy tylko osiągalne węzły i krawędzie. Dla metody z jednym wejściem i osiągalnym wyjściem wzór można uzyskać, domykając graf krawędzią z wyjścia do wejścia. Drzewo rozpinające zajmuje $|V_r|-1$ krawędzi. Zostaje $(|E_r|+1)-(|V_r|-1)=M$ niezależnych cykli. Miara mówi o budowie kodu. Liczba prób potrzebnych do pokrycia krawędzi zależy również od danych.
 
-	Przykładowa definicja formalna:
-	\[
-		G = (V, E), \qquad V = \{v_1, v_2, \dots, v_n\}
-	\]
-	gdzie $V$ oznacza zbiór węzłów/agentów/procesów, a $E$ -- relacje między nimi (komunikacja, zależność, konflikt zasobów).
+\subsection{Cechy i właściwości systemu}
+Dla ustalonej metody i argumentów interpreter wykonuje ten sam przebieg. Koszt obliczenia miary McCabe'a rośnie wraz z liczbą węzłów i krawędzi. Limit kroków pozwala zakończyć próbę dla pętli, która w przeciwnym razie wykonywałaby się bez końca.
 
-	Przykład sformułowania własności do udowodnienia/zbadania:
-	\begin{itemize}
-		\item złożoność czasowa/komunikacyjna algorytmu: $O(f(n))$ wraz z wyprowadzeniem,
-		\item prawdopodobieństwo zdarzenia (np. sukcesu ataku, utraty wiadomości, kolizji) w funkcji parametru systemu,
-		\item metryka jakości rozwiązania (np. mutation score, precision/recall, błąd predykcji).
-	\end{itemize}
+\subsection{Przykład obliczeniowy}
+Rozważmy metodę z jedną decyzją zapisaną jako \texttt{if (x > 0) return 1; return 0;}. Jej graf ma pięć węzłów obejmujących wejście, warunek, dwa możliwe zwroty i wspólne wyjście. Z wejścia do warunku prowadzi jedna krawędź. Dwie kolejne prowadzą do zwrotów, a po jednej z każdego zwrotu do wyjścia. Stąd $M=5-5+2=2$.
 
-	\subsection{Założenia modelu}
-	Jawnie wypisane założenia upraszczające (np. brak opóźnień sieciowych, stałe prawdopodobieństwo awarii, deterministyczne dane wejściowe).
+\clearpage
+\section{Model matematyczny / analityczny}
+Model opisuje przyrost pokrycia krawędzi podczas wyboru kolejnych prób.
+\subsection{Założenia modelu}
+Ustalamy graf jednej metody z co najmniej jedną krawędzią. Dla próby $i$ zbiór $T_i\subseteq E$ zawiera różne krawędzie jej zakończonego śladu. Powtórzenie przejścia w pętli nie zmienia tego zbioru. Ślad wyjątku arytmetycznego może kończyć się przed wyjściem. Próbę przekraczającą limit kroków automat pomija.
 
-	\subsection{Wyprowadzenie / uzasadnienie}
-	Pełne wyprowadzenie wzoru lub dowód własności (np. indukcyjny, przez analizę przypadków) -- to jest sekcja najbardziej punktowana, więc powinna być possibly najbardziej rozbudowana merytorycznie.
+\subsection{Wyprowadzenie / uzasadnienie}
+Na początku zbiór nieodwiedzonych krawędzi to $U_0=E$. Po próbie $i$ zostaje $U_i=U_{i-1}\setminus T_i$. Liczba nowych krawędzi i pokrycie po tej próbie wynoszą
+\begin{equation}\label{eq:przyrost}
+  \Delta_i=|U_{i-1}|-|U_i|=|U_{i-1}\cap T_i|,\qquad
+  C_i=\frac{|E|-|U_i|}{|E|}.
+\end{equation}
+Jeżeli $\Delta_i=0$, wszystkie przejścia z tej próby już widzieliśmy. Jeżeli $\Delta_i>0$, zapisujemy próbę. Po pierwszej próbie brakuje dokładnie $E\setminus T_1$. Każdy następny krok usuwa z tego zbioru tylko odwiedzone elementy. Stąd po $k$ krokach $U_k=E\setminus\bigcup_{i=1}^{k}T_i$. Zachowane próby pokrywają zatem tyle samo krawędzi co wszystkie sprawdzone. Kolejność kandydatów może zmienić liczebność zestawu.
 
-	\newpage
-	%================================================================
-	\section{Architektura systemu}
-	%================================================================
-	Diagram komponentów (rysunek/schemat blokowy) oraz opis modułów systemu zgodny z zadeklarowanym zakresem MVP.
+Dla warunku \texttt{x > 0} z poprzedniego przykładu próba z $x=1$ odwiedza trzy z pięciu krawędzi. Próba z $x=2$ idzie tą samą drogą, więc $\Delta=0$. Dopiero $x=0$ dodaje dwie krawędzie drugiej gałęzi. Generator zachowuje pierwszy i trzeci zestaw, uzyskując pokrycie $5/5$.
 
-	\begin{figure}[H]
-		\centering
-		% \includegraphics[width=0.8\textwidth]{architektura.png}
-		\caption{Architektura systemu -- diagram komponentów (wstawić właściwy rysunek).}
-		\label{fig:architektura}
-	\end{figure}
+\section{Architektura systemu}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[
+  etap/.style={boxn,align=left,text width=7.1cm,inner sep=6pt,font=\small},
+  wynik/.style={etap,fill=pale,draw=sea},
+  obok/.style={etap,text width=6.1cm},
+  polaczenie/.style={flow,rounded corners=2pt}]
+\node[etap] (kod) at (0,0) {\textbf{Odczyt metody z pliku C\#}\\
+  Kompilator C\# Roslyn rozpoznaje instrukcje i typy danych w wybranej metodzie.};
+\node[etap,below=5mm of kod] (graf) {\textbf{Budowa grafu przepływu sterowania}\\
+  Generator buduje graf, który pokazuje możliwe przejścia między instrukcjami.};
+\node[obok,fill=pale,draw=sea,right=9mm of graf] (miara) {\textbf{Złożoność metody}\\
+  Z liczby węzłów i krawędzi program wylicza miarę McCabe'a.};
+\node[etap,below=5mm of graf] (slad) {\textbf{Śledzenie wykonania}\\
+  Interpreter przechodzi po grafie dla podanych wartości. Zapisuje drogę i wynik lub wyjątek.};
+\node[obok,right=9mm of slad] (dane) {\textbf{Argumenty metody}\\
+  Wartości podaje użytkownik lub dobiera je generator.};
+\node[wynik,below=8mm of slad] (raport) {\textbf{Raport w konsoli}\\
+  Program wypisuje liczbę przypadków i pokrycie krawędzi grafu.};
+\node[obok,fill=pale,draw=sea,right=9mm of raport] (testy) {\textbf{Eksport do xUnit}\\
+  Na życzenie użytkownika program zapisuje wybrane próby jako testy.};
+\draw[polaczenie] (kod)--(graf);
+\draw[polaczenie] (graf)--(miara);
+\draw[polaczenie] (graf)--(slad);
+\draw[polaczenie] (dane)--(slad);
+\draw[polaczenie] (slad)--(raport);
+\draw[polaczenie] (slad.south) -- ++(0,-4mm) -| (testy.north);
+\end{tikzpicture}
+\caption{Od kodu metody do testów. W trybie automatycznym generator zachowuje próbę, gdy interpreter przejdzie choć jedną nową krawędź.}\label{fig:architektura}
+\end{figure}
+\subsection{Zastosowane wzorce projektowe/architektoniczne}
+\begin{itemize}
+\item \textbf{Result Pattern.} Typ \texttt{Result<T>} zawiera wartość albo błąd. Odczyt pliku zwraca znalezione metody albo błąd, który program wypisuje w konsoli. Kolejne etapy analizy przekazują błędy w ten sam sposób.
+\item \textbf{Strategia.} Interfejs \texttt{ITestProjectFormat} oddziela tworzenie kodu testów xUnit od zapisu projektu. Nowy format może korzystać z tego samego mechanizmu zapisu.
+\end{itemize}
 
-	\subsection{Zastosowane wzorce projektowe/architektoniczne}
-	Opis wzorców projektowych (np. Strategy, Observer, Factory) lub architektonicznych (np. warstwowa, mikroserwisowa -- w wersji uproszczonej) zastosowanych w implementacji, wraz z uzasadnieniem wyboru.
+\subsection{Algorytmy}
+\begin{algorithm}[H]\small
+Utwórz wejście i otwórz z niego krawędź\;
+\Dla{kolejnych osiągalnych instrukcji}{
+  Połącz otwarte krawędzie z następną instrukcją\;
+  Dla warunku otwórz gałęzie prawdy i fałszu. Dla pętli połącz powrót z jej warunkiem lub krokiem zwiększającym licznik\;
+  Odłóż krawędzie \texttt{return} i \texttt{throw} do wspólnego wyjścia\;
+}
+Dodaj wyjście i domknij oczekujące krawędzie\;
+\caption{Budowa grafu z drzewa składni.}
+\end{algorithm}
+\noindent\begin{minipage}[t]{.485\linewidth}
+\captionsetup{justification=raggedright,singlelinecheck=false}
+\begin{algorithm}[H]\small
+Wpisz wejście do kolejki i oznacz je jako odwiedzone. Ustaw $e=0$\;
+\Dopoki{kolejka zawiera węzły}{
+  Wyjmij węzeł. Dla każdej wychodzącej krawędzi zwiększ $e$ o jeden\;
+  Każdy nowo odkryty cel oznacz i wstaw do kolejki\;
+}
+Zwróć $e-\text{liczba odwiedzonych węzłów}+2$\;
+\caption{Pomiar złożoności osiągalnej części grafu.}
+\end{algorithm}
+\end{minipage}\hfill\begin{minipage}[t]{.485\linewidth}
+\captionsetup{justification=raggedright,singlelinecheck=false}
+\begin{algorithm}[H]\small
+Zwiąż parametry z argumentami, zacznij w węźle wejściowym\;
+\Dopoki{pozostały kroki}{
+  Przy zwrocie lub jawnym wyjątku dopisz krawędź do wyjścia i zwróć ślad\;
+  Wykonaj operację węzła. Przy błędzie arytmetycznym zwróć typ wyjątku i dotychczasowy ślad\;
+  Idź krawędzią zgodną z wynikiem i dopisz ją do śladu\;
+}
+Zgłoś przekroczenie limitu\;
+\caption{Śledzenie próby.}
+\end{algorithm}
+\end{minipage}
 
-	\subsection{Algorytmy}
-	Tutaj opisujemy rozwiązanie zadania -- ogólne działanie przetwarzania danych w oparciu o model matematyczny z poprzedniej sekcji.
+\begin{algorithm}[H]\small
+Ustaw $U=E$. Zbuduj dziedziny z wartości prostych, stałych z kodu, ich sąsiadów i wartości skrajnych\;
+\Dla{maksymalnie 1024 kombinacji, według rosnącej sumy indeksów w dziedzinach}{
+  Wyznacz ślad $T$. Pomiń przekroczenie limitu kroków, inny błąd analizy zgłoś\;
+  Zachowaj próbę, jeśli $U\cap T\ne\varnothing$. Ustaw $U\gets U\setminus T$\;
+  Zakończ, gdy $U=\varnothing$\;
+}
+\caption{Dobór danych według przyrostu pokrycia.}
+\end{algorithm}
 
-	Pseudokod tworzymy w \LaTeX{} przy użyciu pakietu \texttt{algorithm2e}. Przykład:
+\clearpage
+\subsection{Złożoność obliczeniowa algorytmów}\label{sec:zlozonosc}
+Niech $n$ i $e$ oznaczają rozmiar grafu, $s$ liczbę węzłów składni, $L$ długość śladu, a $h$ największy koszt obliczenia wyrażenia w jednym kroku. Dla tablic mieszających przyjmujemy średni stały koszt dostępu.
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule
+Operacja & Czas & Pamięć\\ \midrule
+Budowa CFG & $O(s^2+n+e)$, pesymistycznie przy ponownych przejściach po zagnieżdżonej składni & $O(s^2+n+e)$, górne ograniczenie z kopiami list roboczych\\
+Miara McCabe'a & $O(n+e)$, jeden przegląd grafu & $O(n+e)$, indeks krawędzi i kolejka\\
+Jeden ślad & $O(e+Lh+p)$, indeksowanie krawędzi i wykonanie kroków & $O(e+L+s+p)$, indeks, ślad i stan zmiennych\\
+\bottomrule\end{tabularx}
+\caption{Złożoność obliczeniowa kluczowych algorytmów.}\label{tab:zlozonosc}
+\end{table}
+Przy $p$ parametrach iloczyn rozmiarów dziedzin daje liczbę możliwych kombinacji. Po przygotowaniu dziedzin automat pobiera najwyżej $K=1024$ z nich. Dla kolejki o maksymalnej długości $Q$ jeden pobrany kandydat może dodać do $p$ tablic po $p$ indeksów. Łączny czas tej fazy to $O(K(e+Lh+p^2+p\log(Q+1)))$. Pamięć zajmują m.in. kolejka $O(Qp)$, dziedziny i zapisane ślady (do $O(K(L+p))$).
 
-	\begin{algorithm}[H]
-		\KwData{Dane wejściowe: parametr $k$, zbiór danych $D$}
-		\KwResult{Wynik działania algorytmu}
-		$i \gets 0$\;
-		\While{$i < k$}{
-			Przetwórz element $D[i]$\;
-			\eIf{warunek spełniony}{
-				wykonaj akcję A\;
-			}{
-				wykonaj akcję B\;
-			}
-			$i \gets i + 1$\;
-		}
-		\Return{wynik}\;
-		\caption{Nazwa algorytmu -- krótki opis działania.}
-		\label{alg:przyklad}
-	\end{algorithm}
+\subsection{Bazy danych}
+Graf i ślady wykonania są przechowywane w pamięci. Eksport zapisuje testy w plikach C\# i tworzy plik projektu xUnit.
 
-	Każdy istotny algorytm użyty w projekcie (np. silnik wnioskowania, algorytm konsensusu, algorytm optymalizacji trasy) powinien mieć osobny pseudokod wraz z komentarzem odnoszącym się do modelu matematycznego z poprzedniej sekcji.
+\section{Implementacja systemu}
+\subsection{Struktura projektu}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[
+  x=1em,y=3.55mm,
+  katalog/.style={anchor=west,inner sep=0pt,font=\small\ttfamily\bfseries,text=ink},
+  plik/.style={anchor=west,inner sep=0pt,font=\small\ttfamily},
+  opis/.style={anchor=west,inner sep=0pt,font=\small},
+  galaz/.style={draw=ink!55,line width=.45pt}]
+\draw[galaz] (0.50,-.42)--(0.50,-18);
+\foreach \wiersz in {1,2,17,18}
+  \draw[galaz] (.50,-\wiersz)--(1.47,-\wiersz);
+\draw[galaz] (2.18,-2.42)--(2.18,-16);
+\foreach \wiersz in {3,4,5,7,9,11,13,14,16}
+  \draw[galaz] (2.18,-\wiersz)--(3.17,-\wiersz);
+\foreach \wiersz in {6,8,10,12,15}
+  \draw[galaz] (3.88,{.58-\wiersz}) |- (4.87,-\wiersz);
+\node[katalog] at (0,0) {Projekt/};
+\node[plik] at (1.7,-1) {CfgTestGenerator.slnx};
+\node[katalog] at (1.7,-2) {CfgTestGenerator/};
+\node[plik] at (3.4,-3) {Program.cs};
+\node[katalog] at (3.4,-4) {Cli/};
+\node[katalog] at (3.4,-5) {Analysis/};
+\node[plik] at (5.1,-6) {MethodAnalyzer.cs};
+\node[katalog] at (3.4,-7) {ControlFlow/};
+\node[plik] at (5.1,-8) {ControlFlowGraphBuilder.cs};
+\node[katalog] at (3.4,-9) {Tracing/};
+\node[plik] at (5.1,-10) {ControlFlowTracer.cs};
+\node[katalog] at (3.4,-11) {Coverage/};
+\node[plik] at (5.1,-12) {CoverageInputSelector.cs};
+\node[katalog] at (3.4,-13) {Metrics/};
+\node[katalog] at (3.4,-14) {Generation/};
+\node[plik] at (5.1,-15) {TestProjectExporter.cs};
+\node[katalog] at (3.4,-16) {Common/};
+\node[katalog] at (1.7,-17) {CfgTestGenerator.Tests/};
+\node[katalog] at (1.7,-18) {docs/};
+\foreach \wiersz/\tresc in {
+  1/{Rozwiązanie .NET},
+  2/{Kod aplikacji},
+  3/{Wybór trybu i uruchomienie analizy},
+  4/{Wybór metody i odczyt argumentów},
+  5/{Odczyt i walidacja kodu C\#},
+  7/{Budowa grafu metody},
+  9/{Śledzenie wykonania metody},
+  11/{Dobór danych i pomiar pokrycia},
+  13/{Pomiar złożoności McCabe'a},
+  14/{Przygotowanie i eksport testów},
+  16/{Wspólne typy, wyniki i błędy},
+  17/{Testy xUnit i konfiguracja Stryker.NET},
+  18/{Raport i przykłady do eksperymentów}}
+  \node[opis] at (21,-\wiersz) {\tresc};
+\end{tikzpicture}
+\caption{Drzewo najważniejszych katalogów i plików projektu.}
+\end{figure}
 
-	\subsection{Złożoność obliczeniowa algorytmów}
-	Dla każdego kluczowego algorytmu należy podać jego złożoność czasową i pamięciową (notacja $O$), wraz z krótkim uzasadnieniem (np. liczba iteracji pętli, koszt operacji na strukturze danych).
+\clearpage
+\subsection{Kluczowe funkcje}
+\begingroup\raggedright
+\texttt{Program.Main} odczytuje tryb pracy i wybór metody. \texttt{MethodAnalyzer.AnalyzeWithModel} korzysta z kompilatora C\# Roslyn \cite{roslyn-source}, aby ustalić typy i sprawdzić, czy sygnatura oraz ciało metody mieszczą się w obsługiwanym zakresie.
 
-	\begin{table}[H]
-		\centering
-		\begin{tabular}{lll}
-			\toprule
-			Algorytm & Złożoność czasowa & Złożoność pamięciowa \\
-			\midrule
-			Nazwa algorytmu 1 & $O(\cdot)$ & $O(\cdot)$ \\
-			Nazwa algorytmu 2 & $O(\cdot)$ & $O(\cdot)$ \\
-			\bottomrule
-		\end{tabular}
-		\caption{Podsumowanie złożoności obliczeniowej kluczowych algorytmów.}
-		\label{tab:zlozonosc}
-	\end{table}
+\texttt{ControlFlowGraphBuilder.Build} tworzy węzeł wejścia i przekazuje instrukcje do \texttt{StatementFlowBuilder}. Przejście pozostaje otwarte, dopóki budowniczy nie ustali jego celu. Na przykład w \texttt{a \&\& b} tylko prawdziwa gałąź \texttt{a} prowadzi do sprawdzenia \texttt{b}. Instrukcje \texttt{return} i \texttt{throw} prowadzą do wspólnego wyjścia. \texttt{CyclomaticComplexity.Measure} przechodzi od wejścia i liczy miarę tylko dla osiągalnej części grafu.
 
-	\subsection{Bazy danych}
-	\emph{Sekcja występuje tylko w przypadku projektów bazodanowych/wykorzystujących trwałe przechowywanie danych.}
+\texttt{ControlFlowTracer.Trace} wiąże wartości argumentów z parametrami i przechodzi po grafie. \texttt{ExpressionEvaluator} oblicza wartość warunku i aktualizuje zmienne. Ślad zawiera odwiedzone krawędzie oraz zwróconą wartość lub typ wyjątku.
 
-	Należy pokazać: strukturę bazy danych (diagram ERD lub opis tabel), relacje między tabelami oraz przykładowe dane wykorzystywane w projekcie (np. do uczenia klasyfikatorów, testów wydajnościowych, symulacji).
+\texttt{InputCandidates.Enumerate} tworzy kombinacje argumentów m.in. ze stałych z kodu i ich sąsiadów. W listingu~\ref{lst:dobor} \texttt{CoverageInputSelector.Select} sprawdza do 1024 kombinacji. Po każdej udanej próbie aktualizuje zbiór $U$ nieodwiedzonych krawędzi. Zachowuje dane, gdy $U$ się zmniejszy, czyli gdy $\Delta_i>0$ w równaniu~\eqref{eq:przyrost}.
 
-	\newpage
-	%================================================================
-	\section{Implementacja systemu}
-	%================================================================
-	Opis zasady i sposobu działania programu z podziałem na pliki/moduły, a następnie opis kluczowych funkcji programu wraz ze szczegółowym opisem działania (np. w formie pseudokodu lub odniesienia do równania z sekcji modelu matematycznego).
+\begin{lstlisting}[caption={Główna pętla doboru przypadków w \texttt{CoverageInputSelector.Select}},basicstyle=\footnotesize\ttfamily,commentstyle=\color{ink!80}\itshape,numbers=left,numberstyle=\scriptsize,xleftmargin=2em,label={lst:dobor}]
+// U zawiera krawedzie, ktorych jeszcze nie odwiedzono.
+var uncoveredEdges = graph.Edges.ToHashSet();
+var selectedInputs = new List<TracedInput>();
+TraceArgumentError? limitFailure = null;
 
-	\begin{lstlisting}[language=Python, caption={Fragment kodu realizującego kluczową logikę systemu.}]
-	# Tutaj wklejamy fragment kodu, ktory chcemy opisac
-	# (bez polskich znakow w komentarzach, jesli to mozliwe).
-	\end{lstlisting}
+foreach (var arguments in
+         InputCandidates.Enumerate(symbol, model, graph).Take(CandidateLimit))
+{
+    // Odtworz wykonanie metody dla biezacych argumentow.
+    var traceResult = ControlFlowTracer.Trace(method, model, graph, arguments);
+    if (traceResult is Result<ControlFlowTrace>.Failure failure)
+    {
+        if (failure.Error is TraceLimitError)
+        {
+            // Po przekroczeniu limitu krokow wyprobuj inne argumenty.
+            limitFailure ??= new TraceArgumentError(arguments, failure.Error);
+            continue;
+        }
+        return new TraceArgumentError(arguments, failure.Error);
+    }
 
-	\newpage
-	%================================================================
-	\section{Testy jednostkowe i mutacyjne}
-	%================================================================
-	Sekcja obowiązkowa dla każdego projektu.
+    var trace = (ControlFlowTrace)traceResult;
+    // Zachowaj probe, gdy z U ubyla co najmniej jedna krawedz.
+    var previousCount = uncoveredEdges.Count;
+    uncoveredEdges.ExceptWith(trace.Edges);
+    if (uncoveredEdges.Count < previousCount)
+    {
+        selectedInputs.Add(new TracedInput(arguments, trace));
+    }
+    // Po pelnym pokryciu nie trzeba sprawdzac nastepnych danych.
+    if (uncoveredEdges.Count == 0)
+    {
+        break;
+    }
+}
+\end{lstlisting}
 
-	\subsection{Testy jednostkowe}
-	Opis strategii testowania kluczowego modułu (np. silnika/algorytmu) -- jakie przypadki testowe zostały przygotowane (w tym przypadki brzegowe), jakie narzędzie wykorzystano (np. \texttt{pytest}).
+\texttt{TestSuiteBuilder.Build} zapisuje argumenty oraz wynik lub typ wyjątku. \texttt{TestProjectExporter.Export} dołącza plik źródłowy i tworzy testy xUnit.
 
-	\begin{lstlisting}[language=Python, caption={Przykładowy test jednostkowy.}]
-	def test_przyklad():
-	    wynik = funkcja_testowana(dane_wejsciowe)
-	    assert wynik == oczekiwany_wynik
-	\end{lstlisting}
+\par\endgroup
+\clearpage
+\section{Testy jednostkowe i mutacyjne}
+\subsection{Testy jednostkowe}
+W konfiguracji Release przeszło 128 testów xUnit. Obejmują pusty warunek, skok \texttt{continue}, wyjątki i zachowanie plików przy eksporcie. Poniższy test sprawdza, czy miara McCabe'a pomija odłączone wyjście z nieskończonej pętli.
+\lstinputlisting[firstline=25,lastline=31,basicstyle=\footnotesize\ttfamily]{../CfgTestGenerator.Tests/CyclomaticComplexityTests.cs}
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Obszar kodu aplikacji & Przypadki xUnit & Linie wykonane / mierzone & Pokrycie\\ \midrule
+Analiza metody & 38 & 147/152 & 96,7\%\\
+Budowa grafu & 45 & 252/277 & 91,0\%\\
+Śledzenie i obliczanie wyrażeń & 13 & 153/196 & 78,1\%\\
+Dobór danych i pokrycie & 11 & 86/107 & 80,4\%\\
+Miara McCabe'a & 5 & 12/12 & 100\%\\
+Eksport xUnit & 5 & 216/246 & 87,8\%\\
+Obsługa wejścia i wybór metody (CLI) & 11 & 34/60 & 56,7\%\\
+Typy wspólne & 0 & 47/56 & 83,9\%\\
+Punkt wejścia (\texttt{Program.cs}) & 0 & 0/111 & 0\%\\ \midrule
+\textbf{Razem} & \textbf{128} & \textbf{947/1217} & \textbf{77,8\%}\\ \bottomrule
+\end{tabular}
+\end{center}
+Przypadki przypisano według głównego celu klasy testowej. Kolektor Microsoft Code Coverage (Cobertura) mierzy pokrycie. Każdy wiersz danego pliku liczono raz, a za wykonany uznawano go po co najmniej jednym trafieniu.
 
-	\begin{table}[H]
-		\centering
-		\begin{tabular}{lcc}
-			\toprule
-			Moduł & Liczba testów & Pokrycie linii (\%) \\
-			\midrule
-			Moduł 1 & & \\
-			Moduł 2 & & \\
-			\bottomrule
-		\end{tabular}
-		\caption{Podsumowanie pokrycia testami jednostkowymi.}
-		\label{tab:testy}
-	\end{table}
+\subsection{Testowanie mutacyjne}\label{sec:mutacje}
+Stryker.NET 5.2.0 sprawdził 128 testów wersji wyjściowej, a potem tworzył zmiany w czterech plikach z tabeli i dobierał do nich testy xUnit. Aby powtórzyć pomiar, uruchom \texttt{dotnet tool restore} w katalogu głównym, a potem \texttt{dotnet stryker} w katalogu \texttt{CfgTestGenerator.Tests}.
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Zmieniany plik & Utworzone & Zabite & Przeżyły & Bez pokrycia & Wynik\\ \midrule
+\texttt{CyclomaticComplexity.cs} & 15 & 10 & 1 & 0 & 90,91\%\\
+\texttt{EdgeCoverage.cs} & 4 & 2 & 0 & 0 & 100\%\\
+\texttt{CoverageInputSelector.cs} & 26 & 8 & 3 & 5 & 50\%\\
+\texttt{MethodSelection.cs} & 57 & 36 & 6 & 3 & 80\%\\ \midrule
+\textbf{Razem} & \textbf{102} & \textbf{56} & \textbf{10} & \textbf{8} & \textbf{75,68\%}\\ \bottomrule
+\end{tabular}
+\end{center}
+Stryker pominął w wyniku 17 mutacji odfiltrowanych przez narzędzie i 11 oznaczonych błędem kompilacji. Dla pozostałych 74 wariantów wynik wyniósł $56/(56+10+8)\approx75{,}68\%$. Żadna próba nie przekroczyła limitu czasu.
 
-	\subsection{Testowanie mutacyjne}
-	Opis wykorzystanego narzędzia (np. \texttt{mutmut}), liczby wygenerowanych mutantów, liczby mutantów zabitych/przeżywających oraz obliczonego \emph{mutation score}:
-	\[
-		\text{mutation score} = \frac{\text{liczba zabitych mutantów}}{\text{liczba wszystkich mutantów}} \times 100\%
-	\]
+Testy wykryły dodawanie zamiast odejmowania w pomiarze pokrycia. Przeżyło usunięcie podpowiedzi wyboru metody, której treści testy nie sprawdzają. Mimo 100\% pokrycia linii w obliczeniu miary McCabe'a przeżyła zamiana \texttt{Single} na \texttt{SingleOrDefault}. Dla grafu z jednym wejściem obie wersje działają tak samo.
 
-	\begin{table}[H]
-		\centering
-		\begin{tabular}{lccc}
-			\toprule
-			Moduł & Liczba mutantów & Zabite & Mutation score \\
-			\midrule
-			Moduł 1 & & & \\
-			\bottomrule
-		\end{tabular}
-		\caption{Wyniki testowania mutacyjnego.}
-		\label{tab:mutacje}
-	\end{table}
+\clearpage
+\section{Analiza działania -- eksperymenty i wydajność}
+\subsection{Metodyka eksperymentu}
+Każdą metodę uruchomiono raz w trybie \texttt{--auto}. Zliczano węzły, krawędzie, miarę McCabe'a i zachowane przypadki oraz mierzono pokrycie. Dla czujnika wykonano też jedno uruchomienie z ręcznie podanymi argumentami.
 
-	\textbf{Interpretacja wyniku:} krótki komentarz -- czy wysokie pokrycie linii przekłada się na wysoki mutation score, czy testy rzeczywiście wykrywają wprowadzone błędy, jakie mutanty przetrwały i dlaczego (tzw. equivalent mutants lub luki w testach).
+Czas działania \texttt{CyclomaticComplexity.Measure} mierzono na gotowych grafach. Zmieniano liczbę kolejnych instrukcji \texttt{if (x > 0) x--;} w metodzie z jednym zwrotem. Dla każdego rozmiaru wykonano 100 wywołań rozgrzewających i 21 serii po 100 wywołań. Czas serii z \texttt{Stopwatch} dzielono przez 100. Użyto Windows x64, Ryzen 5 5600H i .NET 10.0.13 w konfiguracji Release z wyłączoną kompilacją warstwową JIT.
 
-	\newpage
-	%================================================================
-	\section{Analiza działania -- eksperymenty i wydajność}
-	%================================================================
+Taryfa parkingowa sprawdza dwa warunki połączone przez \texttt{\&\&}, bateria łączy pętlę z wyjątkiem, a alarm czujnika zależy od kwadratu argumentu.
 
-	\subsection{Metodyka eksperymentu}
-	Opis sposobu przeprowadzenia eksperymentów: jakie parametry były zmieniane, jakie metryki mierzone, ile powtórzeń wykonano, na jakim sprzęcie/środowisku.
+\noindent\begin{minipage}[t]{.485\linewidth}
+\lstinputlisting[caption={\texttt{Parking.Fee}},firstline=3,lastline=10,gobble=4,basicstyle=\footnotesize\ttfamily,breakatwhitespace=true,breakindent=0pt]{eksperymenty/Parking.cs}
+\lstinputlisting[caption={\texttt{Sensor.Alarm}},firstline=3,lastline=8,gobble=4,basicstyle=\footnotesize\ttfamily,breakatwhitespace=true,breakindent=0pt]{eksperymenty/Sensor.cs}
+\end{minipage}\hfill\begin{minipage}[t]{.485\linewidth}
+\lstinputlisting[caption={\texttt{Battery.Cycles}},firstline=3,lastline=14,gobble=4,basicstyle=\footnotesize\ttfamily,breakatwhitespace=true,breakindent=0pt]{eksperymenty/Battery.cs}
+\end{minipage}
 
-	\subsection{Analiza czasowa / wydajnościowa}
-	Pomiar czasu działania algorytmu/systemu w funkcji rozmiaru danych wejściowych (np. liczby węzłów, agentów, rekordów) -- konfrontacja z teoretyczną złożonością z sekcji~\ref{tab:zlozonosc}.
+\subsection{Analiza czasowa / wydajnościowa}
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.88\linewidth,height=4.5cm,xmin=0,xmax=5500,ymin=0,ymax=550,
+xlabel={Liczba węzłów i krawędzi łącznie},ylabel={Czas [$\mu$s]},
+grid=major,grid style={gray!20},tick label style={font=\small},
+xtick={0,1000,2000,3000,4000,5000},scaled ticks=false,
+ticklabel style={/pgf/number format/1000 sep={\,}}]
+\addplot+[color=sea,thick,mark=*,error bars/.cd,y dir=both,y explicit]
+coordinates {(85,8.97) += (0,2.69) -= (0,0.56)
+ (325,26.79) += (0,2.62) -= (0,2.10)
+ (1285,104.88) += (0,12.10) -= (0,4.69)
+ (5125,451.46) += (0,17.85) -= (0,19.26)};
+\end{axis}
+\end{tikzpicture}
+\caption{Mediana czasu obliczenia miary McCabe'a. Wąsy obejmują środkową połowę serii.}\label{fig:czas}
+\end{figure}
+Dla $k=16,64,256,1024$ mediany wyniosły odpowiednio 9,0, 26,8, 104,9 i 451,5~$\mu$s. Od drugiego do czwartego punktu rozmiar grafu wzrósł 15,8 razy, a czas 16,9 razy. Wyniki są zgodne z kosztem $O(n+e)$ z tabeli~\ref{tab:zlozonosc}.
 
-	\begin{figure}[H]
-		\centering
-		\begin{tikzpicture}
-			\begin{axis}[
-				width=0.75\textwidth,
-				height=6cm,
-				xlabel={Rozmiar danych wejściowych $n$},
-				ylabel={Czas wykonania [ms]},
-				legend pos=north west,
-				grid=major,
-			]
-			\addplot coordinates {(10,5) (50,22) (100,48) (200,101) (400,205)};
-			\addlegendentry{Zmierzony czas}
-			\end{axis}
-		\end{tikzpicture}
-		\caption{Przykładowy wykres czasu działania w funkcji rozmiaru danych wejściowych (dane do zastąpienia rzeczywistymi pomiarami).}
-		\label{fig:czas}
-	\end{figure}
+\clearpage
+\subsection{Eksperymenty porównawcze}
+W tabeli zestawiono wyniki automatycznego doboru oraz prób z ręcznie podanymi argumentami dla metody czujnika.
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Metoda i tryb & Węzły & Krawędzie & McCabe & Przypadki & Pokrycie\\ \midrule
+Parking, auto & 8 & 9 & 3 & 3 & 9/9\\
+Bateria, auto & 10 & 12 & 4 & 4 & 12/12\\
+Czujnik, auto & 5 & 5 & 2 & 1 & 3/5\\
+Czujnik, ręcznie & 5 & 5 & 2 & 2 & 5/5\\ \bottomrule
+\end{tabular}
+\caption{Wyniki automatycznego doboru i prób z ręcznie podanymi argumentami.}\label{tab:eksperymenty}
+\end{table}
+Dla parkingu trzy próby dały opłaty 2, 2 i 7. Dla baterii automat dobrał próbę z zerowym poborem (wyjątek) oraz próby z 0, 1 i 4 cyklami. Dla czujnika znalazł tylko $x=0$, bo sprawdza stałe z kodu i ich sąsiadów, a nie rozwiązuje równania $x^2=49$. Ręczne próby z $0$ i $7$ pokryły cały graf.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=1cm,y=0.78cm,every node/.append style={outer sep=1pt}]
+\node[font=\bfseries] at (0,0.65) {CFG generatora};
+\node[font=\bfseries] at (7.4,0.65) {CFG kompilatora C\# Roslyn};
+\node[boxn] (a0) at (0,0) {0 \enspace Wejście};
+\node[boxn] (a1) at (0,-1) {1 \enspace \texttt{fee = 2}};
+\node[boxn] (a2) at (0,-2) {2 \enspace \texttt{fee += 3 * hours}};
+\node[choice] (a3) at (0,-3) {3 \enspace \texttt{weekend?}};
+\node[choice] (a4) at (0,-4) {4 \enspace $\mathtt{hours}\geq 3$?};
+\node[boxn] (a5) at (0,-5) {5 \enspace \texttt{fee -= 4}};
+\node[boxn] (a6) at (0,-6) {6 \enspace \texttt{return fee}};
+\node[boxn] (a7) at (0,-7) {7 \enspace Wyjście};
+\draw[flow] (a0)--(a1);\draw[flow] (a1)--(a2);\draw[flow] (a2)--(a3);
+\draw[flow] (a3)--node[tag,left]{tak}(a4);\draw[flow] (a4)--node[tag,left]{tak}(a5);
+\draw[flow] (a5)--(a6);\draw[flow] (a6)--(a7);
+\draw[flow] (a3.east)--(2.5,-3) node[tag,above left]{nie} |- ([yshift=2pt]a6.east);
+\draw[flow] (a4.west)--(-2.0,-4) node[tag,above right]{nie} |- (a6.west);
+\node[boxn] (b0) at (7.4,0) {B0 \enspace Wejście};
+\node[choice] (b1) at (7.4,-2) {B1 \enspace \texttt{fee = 2}\\\texttt{fee += 3 * hours}\\\texttt{weekend?}};
+\node[choice] (b2) at (7.4,-4) {B2 \enspace $\mathtt{hours}\geq 3$?};
+\node[boxn] (b3) at (7.4,-5) {B3 \enspace \texttt{fee -= 4}};
+\node[boxn] (b4) at (7.4,-6) {B4 \enspace \texttt{return fee}};
+\node[boxn] (b5) at (7.4,-7) {B5 \enspace Wyjście};
+\draw[flow] (b0)--(b1);\draw[flow] (b1)--node[tag,left]{tak}(b2);
+\draw[flow] (b2)--node[tag,left]{tak}(b3);\draw[flow] (b3)--(b4);\draw[flow] (b4)--(b5);
+\draw[flow] (b1.east)--(9.9,-2) node[tag,above left]{nie} |- (b4.east);
+\draw[flow] (b2.west)--(5.2,-4) node[tag,above right]{nie} |- (b4.west);
+\end{tikzpicture}
+\caption{Ta sama metoda \texttt{Parking.Fee}. Kompilator C\# Roslyn 5.0.0 łączy dwie operacje i pierwszy warunek w bloku B1 \cite{roslyn}. W B4 zapisuje wartość \texttt{fee}, a przejście do B5 ma typ \texttt{Return}. Graf ma 6 bloków i 7 krawędzi. W obu grafach $M=3$.}
+\end{figure}
 
-	\subsection{Eksperymenty porównawcze}
-	Sekcję stosujemy, gdy porównywano dwa lub więcej algorytmów/strategii/konfiguracji, albo wykonywano inne pomiary jakościowe (np. dokładność klasyfikatora, mutation score dla różnych zestawów testów).
+\clearpage
+\subsubsection{Porównanie zapisu testów xUnit}
+Dla \texttt{Battery.Cycles} zestawiono te same cztery przypadki. Wygenerowana teoria xUnit pobiera z \texttt{MemberData} argumenty i zaobserwowany wynik lub nazwę wyjątku. Refleksja pozwala wyszukać metodę po nazwie i typach parametrów, więc ten sam szablon działa dla przeciążeń i metod niepublicznych. Po wywołaniu przez \texttt{Invoke} właściwy wyjątek sprawdza się w \texttt{InnerException}.
 
-	\begin{table}[H]
-		\centering
-		\begin{tabular}{lccc}
-			\toprule
-			Wariant & Metryka 1 & Metryka 2 & Metryka 3 \\
-			\midrule
-			Wariant A & & & \\
-			Wariant B & & & \\
-			\bottomrule
-		\end{tabular}
-		\caption{Porównanie wariantów rozwiązania.}
-		\label{tab:eksperymenty}
-	\end{table}
+\lstinputlisting[caption={Kod wyeksportowany przez generator dla \texttt{Battery.Cycles}},firstline=9,lastline=37,gobble=4,basicstyle=\footnotesize\ttfamily,breakatwhitespace=true,breakindent=1em]{eksperymenty/testy/CfgTests_Cycles_B36098EC74F4.cs}
 
-	Wszystkie wyniki powinny być opisane, poddane komentarzowi oraz -- tam gdzie to zasadne -- prostej analizie statystycznej (np. średnia, odchylenie standardowe, przedział ufności z kilku powtórzeń pomiaru).
+W drugim zestawie programista wywołuje \texttt{Battery.Cycles} bezpośrednio. W \texttt{InlineData} podaje oczekiwaną liczbę cykli według reguł baterii, a wyjątek przy zerowym poborze sprawdza osobnym testem. W obu zestawach wszystkie cztery przypadki przeszły.
 
-	\newpage
-	%================================================================
-	\section{Analiza pracochłonności projektu}
-	%================================================================
-	Należy wybrać \textbf{jedną} z metod estymacji pracochłonności i zastosować ją do własnego projektu.
+\lstinputlisting[caption={Testy napisane przez programistę dla tych samych przypadków},firstline=6,lastline=19,gobble=4,basicstyle=\footnotesize\ttfamily]{eksperymenty/testy/BatteryManualTests.cs}
 
-	\subsection{Wybrana metoda}
-	Do wyboru:
-	\begin{itemize}
-		\item \textbf{Metoda Punktów Funkcyjnych (FPA)} -- na podstawie zidentyfikowanych funkcji systemu (wejścia, wyjścia, zapytania, pliki logiczne wewnętrzne/zewnętrzne).
-		\item \textbf{Use Case Points (metoda Jacobsona)} -- na podstawie zidentyfikowanych aktorów i przypadków użycia z uwzględnieniem współczynników technicznych i środowiskowych.
-		\item \textbf{COCOMO} -- na podstawie szacowanej liczby linii kodu (LOC) i typu projektu.
-	\end{itemize}
+\clearpage
+\section{Analiza pracochłonności projektu}
+\subsection{Wybrana metoda}
+Zastosowano podstawowy model COCOMO w wariancie organicznym, przewidzianym dla małego zespołu i znanego środowiska.
 
-	\subsection{Obliczenia}
-	Pełne obliczenia dla własnego projektu: zidentyfikowane elementy (funkcje/przypadki użycia/LOC), zastosowane wagi/współczynniki, wynik końcowy (liczba punktów funkcyjnych / punktów UCP / osobo-miesięcy).
+\subsection{Obliczenia}
+W 27 plikach C\# aplikacji policzono 2253 niepuste wiersze po pominięciu wierszy komentarzy, testów i kodu z kompilacji. Przy tym sposobie liczenia osobny wiersz z klamrą także wchodzi do wyniku. Daje to 2,253 tysiąca linii (KLOC).
+\[
+ P=2{,}4\cdot \mathrm{KLOC}^{1{,}05}
+   =2{,}4\cdot 2{,}253^{1{,}05}\approx 5{,}63\ \text{osobomiesiąca}.
+\]
+\subsection{Porównanie z rzeczywistością}
+Zespół szacuje rzeczywisty nakład na 15--20 osobogodzin. Przy umownych 160 godzinach na osobomiesiąc COCOMO daje około 901 godzin. Model opiera się na liczbie wierszy kodu. W tym projekcie analizę składni i typów zapewniał kompilator C\# Roslyn, a przy pracy korzystano z pomocy AI. Podstawowy model nie uwzględnia tych czynników.
 
-	\subsection{Porównanie z rzeczywistością}
-	Zestawienie oszacowanej pracochłonności z rzeczywistym czasem, jaki zespół poświęcił na realizację projektu (np. na podstawie logu godzin pracy). Krótka dyskusja rozbieżności -- co mogło wpłynąć na niedoszacowanie/przeszacowanie.
+\clearpage
+\section{Dyskusja i wnioski}
+\subsection{Podsumowanie wyników}
+Graf przepływu sterowania pozwolił wybierać dane do testów według prostej reguły. Generator zachowuje próbę, jeśli odwiedzi ona nowe przejście. Tak dobrane przypadki można zapisać jako testy regresyjne xUnit. W dwóch z trzech badanych metod automat pokrył wszystkie krawędzie. W trzeciej pełne pokrycie uzyskano po ręcznym podaniu argumentu.
 
-	\newpage
-	%================================================================
-	\section{Dyskusja i wnioski}
-	%================================================================
+W pomiarach czas obliczania miary McCabe'a rósł w przybliżeniu proporcjonalnie do rozmiaru grafu. Testy generatora wykryły 56 z 74 ocenionych mutacji. W przyjętym zakresie użytkownik może więc przygotować testy regresyjne i od razu ocenić, jaką część grafu obejmują.
 
-	\subsection{Podsumowanie wyników}
-	Zwięzłe zestawienie najważniejszych wyników z sekcji modelu matematycznego, testów oraz eksperymentów -- czy postawione na początku założenia/hipotezy się potwierdziły.
+\subsection{Napotkane trudności}
+Najtrudniejsze było zejście na poziom kompilatora C\# Roslyn. Trzeba było zrozumieć, jak kompilator zapisuje instrukcje i wyrażenia w drzewie składni oraz skąd bierze informacje o typach. Generator korzysta z tych danych, a reguły przejścia między instrukcjami odwzorowuje w swoim grafie.
 
-	\subsection{Napotkane trudności}
-	Problemy implementacyjne/teoretyczne napotkane w trakcie realizacji projektu oraz sposób ich rozwiązania.
+Budowa grafu z prostego ciągu instrukcji to połączenie ich w kolejności wykonania. Przy obsługiwanym zakresie C\# reguł szybko przybywa. Na przykład w pętli \texttt{for} instrukcja \texttt{continue} prowadzi najpierw do kroku iteracji, jeśli taki krok zapisano, a dopiero potem do sprawdzenia warunku. Do tego dochodzą zagnieżdżone pętle, wcześniejsze zakończenie metody i kolejność obliczania złożonych wyrażeń. Logikę podzielono na osobne części dla instrukcji, pętli i wyrażeń. Cały moduł grafu zajmuje 556 linii w sześciu plikach, czyli około jednej czwartej kodu aplikacji.
 
-	\subsection{Ograniczenia rozwiązania}
-	Świadome uproszczenia (nawiązanie do zakresu MVP z sekcji~1.1.1) oraz ich wpływ na wiarygodność wyników.
+\subsection{Ograniczenia rozwiązania}
+Zgodnie z zakresem z punktu~\ref{sec:mvp} generator analizuje każdą metodę osobno. Obsługuje metody statyczne, synchroniczne i niegeneryczne, z parametrami i wynikiem przekazywanymi przez wartość. Obsługiwane typy to \texttt{bool}, \texttt{int}, \texttt{long}, \texttt{float} i \texttt{double}. Poza zakresem są metody instancyjne, dostęp do pól i właściwości, wywołania innych metod, tablice, kolekcje oraz \texttt{try/catch/finally}.
 
-	\subsection{Możliwe rozszerzenia}
-	Jak projekt mógłby zostać rozbudowany przy większym budżecie czasowym (np. prawdziwa komunikacja sieciowa zamiast symulacji lokalnej, pełny interfejs webowy, większy zbiór danych).
+\subsection{Możliwe rozszerzenia}
+Zakres można poszerzyć o \texttt{switch}, tablice i pętlę \texttt{foreach}. Obsługa metod instancyjnych i wywołań wymagałaby śledzenia stanu obiektów i przejść między metodami. Dodanie \texttt{try/catch/finally} wymagałoby uwzględnienia w grafie dróg do obsługi wyjątku i wykonania bloku \texttt{finally}.
 
-	\newpage
-	%================================================================
-	\section*{Literatura}
-	\addcontentsline{toc}{section}{Literatura}
-	%================================================================
-	\begin{thebibliography}{99}
-		\bibitem{lit1} Autor, A. (Rok). \textit{Tytuł publikacji}. Wydawnictwo.
-		\bibitem{lit2} Autor, B., Autor, C. (Rok). \textit{Tytuł artykułu}. Nazwa czasopisma/konferencji, tom(numer), strony.
-		\bibitem{lit3} Nazwa dokumentacji technicznej/biblioteki, dostęp online: \url{https://przyklad.pl} (data dostępu: DD.MM.RRRR).
-	\end{thebibliography}
+\renewcommand{\refname}{Literatura}
+\phantomsection\addcontentsline{toc}{section}{Literatura}
+\begin{thebibliography}{9}\small
+\bibitem{roslyn-source} Microsoft, \emph{Kod źródłowy kompilatora C\# Roslyn}. \href{https://github.com/dotnet/roslyn}{Repozytorium \texttt{dotnet/roslyn}}, dostęp 8 XII 2026.
+\bibitem{roslyn} Microsoft, \emph{Microsoft.CodeAnalysis.FlowAnalysis}, dokumentacja kompilatora C\# Roslyn 5.0.0. \href{https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.flowanalysis?view=roslyn-dotnet-5.0.0}{Microsoft Learn}, dostęp 8 XII 2026.
+\end{thebibliography}
 
-	\newpage
-	%================================================================
-	\section*{Załącznik -- pełny kod aplikacji}
-	\addcontentsline{toc}{section}{Załącznik -- pełny kod aplikacji}
-	%================================================================
-	\begin{lstlisting}[language=Python]
-	# Tutaj wklejamy pelen kod aplikacji.
-	\end{lstlisting}
+\clearpage
+\section*{Załącznik -- pełny kod aplikacji}
+\addcontentsline{toc}{section}{Załącznik -- pełny kod aplikacji}
+Załącznik zawiera plik projektu i wszystkie pliki C\# aplikacji. Numery wierszy odpowiadają plikom źródłowym.
 
+\lstdefinestyle{zalacznik}{
+  basicstyle=\footnotesize\ttfamily,commentstyle=\color{ink},
+  numbers=left,numberstyle=\tiny\color{ink},numbersep=7pt,xleftmargin=2em,
+  upquote=true,tabsize=4,breakindent=1em,aboveskip=10pt,belowskip=5pt,
+  literate={ą}{{\k{a}}}1 {ć}{{\'c}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1
+           {ń}{{\'n}}1 {ó}{{\'o}}1 {ś}{{\'s}}1 {ź}{{\'z}}1 {ż}{{\.z}}1
+           {Ą}{{\k{A}}}1 {Ć}{{\'C}}1 {Ę}{{\k{E}}}1 {Ł}{{\L{}}}1
+           {Ń}{{\'N}}1 {Ó}{{\'O}}1 {Ś}{{\'S}}1 {Ź}{{\'Z}}1 {Ż}{{\.Z}}1
+}
+\newcommand{\plikaplikacji}[2][]{%
+  \Needspace{5\baselineskip}%
+  \pdfbookmark[2]{#2}{kod.#2}%
+  \lstinputlisting[style=zalacznik,title={\texttt{\detokenize{CfgTestGenerator/#2}}},#1]{../CfgTestGenerator/#2}%
+}
+
+\plikaplikacji[language=XML]{CfgTestGenerator.csproj}
+\plikaplikacji{Program.cs}
+\plikaplikacji{Cli/MethodSelection.cs}
+\plikaplikacji{Cli/TraceArgumentParser.cs}
+\plikaplikacji{Analysis/CSharpSourceFile.cs}
+\plikaplikacji{Analysis/MethodAnalyzer.cs}
+\plikaplikacji{Analysis/MethodBodyValidator.cs}
+\plikaplikacji{ControlFlow/ControlFlowGraph.cs}
+\plikaplikacji{ControlFlow/ControlFlowGraphBuilder.cs}
+\plikaplikacji{ControlFlow/ExpressionFlowBuilder.cs}
+\plikaplikacji{ControlFlow/GraphConstruction.cs}
+\plikaplikacji{ControlFlow/StatementFlowBuilder.cs}
+\plikaplikacji{ControlFlow/StatementFlowBuilder.Loops.cs}
+\plikaplikacji{Metrics/CyclomaticComplexity.cs}
+\plikaplikacji{Tracing/ControlFlowTracer.cs}
+\plikaplikacji{Tracing/ExpressionEvaluator.cs}
+\plikaplikacji{Coverage/CoverageInputSelector.cs}
+\plikaplikacji{Coverage/EdgeCoverage.cs}
+\plikaplikacji{Coverage/InputCandidates.cs}
+\plikaplikacji{Generation/ITestProjectFormat.cs}
+\plikaplikacji{Generation/TestProjectExporter.cs}
+\plikaplikacji{Generation/TestSuite.cs}
+\plikaplikacji{Generation/TestSuiteBuilder.cs}
+\plikaplikacji{Generation/XunitProjectFormat.cs}
+\plikaplikacji{Common/Errors.cs}
+\plikaplikacji{Common/ExecutionOutcome.cs}
+\plikaplikacji{Common/PrimitiveTypes.cs}
+\plikaplikacji{Common/Result.cs}
 \end{document}
